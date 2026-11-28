@@ -11,6 +11,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ...models.patient import Patient as PatientModel
 from ...models.prescription import Prescription
 from .schemas import (
     PrescriptionCreate,
@@ -251,3 +252,75 @@ class PrescriptionService:
                 ]
             )
         return buffer.getvalue()
+
+
+from ...models.patient import Patient as PatientModel
+
+
+class PatientService:
+    @staticmethod
+    async def list(db, *, search=None, limit=100):
+        query = select(PatientModel)
+        if search:
+            like = f"%{search.strip()}%"
+            query = query.where(PatientModel.name.ilike(like))
+        query = query.order_by(PatientModel.name.asc()).limit(max(1, min(limit, 500)))
+        rows = (await db.execute(query)).scalars().all()
+        return rows
+
+    @staticmethod
+    async def get(db, patient_id):
+        return await db.get(PatientModel, patient_id)
+
+    @staticmethod
+    async def create(db, data):
+        from datetime import datetime as _dt
+        birth = None
+        if data.birth_date:
+            try:
+                birth = _dt.strptime(data.birth_date, "%Y-%m-%d").date()
+            except ValueError:
+                birth = None
+        row = PatientModel(
+            client_id=data.client_id,
+            insured_client_id=data.insured_client_id,
+            relation_type=data.relation_type,
+            name=data.name.strip(),
+            phone=(data.phone or "").strip() or None,
+            address=data.address,
+            birth_date=birth,
+            notes=data.notes,
+        )
+        db.add(row)
+        await db.flush()
+        await db.refresh(row)
+        return row
+
+    @staticmethod
+    async def update(db, patient_id, data):
+        row = await db.get(PatientModel, patient_id)
+        if row is None:
+            return None
+        updates = data.model_dump(exclude_unset=True)
+        if "birth_date" in updates and updates["birth_date"]:
+            try:
+                from datetime import datetime as _dt
+                updates["birth_date"] = _dt.strptime(updates["birth_date"], "%Y-%m-%d").date()
+            except ValueError:
+                updates["birth_date"] = row.birth_date
+        for field, value in updates.items():
+            if isinstance(value, str):
+                value = value.strip() or None if field in ("phone", "address", "notes", "relation_type") else value.strip()
+            setattr(row, field, value)
+        await db.flush()
+        await db.refresh(row)
+        return row
+
+    @staticmethod
+    async def delete(db, patient_id):
+        row = await db.get(PatientModel, patient_id)
+        if row is None:
+            return False
+        await db.delete(row)
+        await db.flush()
+        return True

@@ -715,6 +715,44 @@ CREATE INDEX IF NOT EXISTS idx_prescriptions_prescriber ON prescriptions(prescri
 CREATE INDEX IF NOT EXISTS idx_preorders_pickup_code ON preorders(pickup_code);
 CREATE INDEX IF NOT EXISTS idx_preorders_status ON preorders(status);
 
+
+-- =============================================================================
+-- 6ter. PATIENT + EMPLOYEUR + CLIENT ASSURE
+-- =============================================================================
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS is_insured BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS insurance_structure_id INTEGER REFERENCES insurance_structures(id) ON DELETE SET NULL;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS employer_id INTEGER REFERENCES employers(id) ON DELETE SET NULL;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS policy_number VARCHAR(80);
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS member_number VARCHAR(80);
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS coverage_rate NUMERIC(5, 2) NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS employers (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(150) UNIQUE NOT NULL,
+    address TEXT,
+    phone VARCHAR(30),
+    email VARCHAR(120),
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS patients (
+    id SERIAL PRIMARY KEY,
+    client_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+    insured_client_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+    relation_type VARCHAR(30),
+    name VARCHAR(150) NOT NULL,
+    phone VARCHAR(30),
+    address TEXT,
+    birth_date DATE,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_patients_name ON patients(name);
+CREATE INDEX IF NOT EXISTS idx_patients_client ON patients(client_id);
+
 -- =============================================================================
 -- 7. MESSAGE DE CONFIRMATION
 -- =============================================================================

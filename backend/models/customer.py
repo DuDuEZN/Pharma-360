@@ -6,7 +6,7 @@ SQLAlchemy model for customers table
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import Boolean, DateTime, Integer, Numeric, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
@@ -36,6 +36,23 @@ class Customer(Base):
     tax_id: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     loyalty_points: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Assurance : la case "Assuré" déclenche la section Assurance.
+    is_insured: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    insurance_structure_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("insurance_structures.id", ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
+    employer_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("employers.id", ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
+    policy_number: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    member_number: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    coverage_rate: Mapped[float] = mapped_column(
+        Numeric(5, 2), default=0, server_default="0", nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

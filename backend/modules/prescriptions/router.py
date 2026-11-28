@@ -18,7 +18,7 @@ from .schemas import (
     PrescriptionResponse,
     PrescriptionUpdate,
 )
-from .service import PrescriptionService
+from .service import PatientService, PrescriptionService
 
 router = APIRouter(prefix="/prescriptions", tags=["prescriptions"])
 
@@ -129,3 +129,64 @@ async def update_prescription(
     if prescription is None:
         raise HTTPException(status_code=404, detail="Ordonnance introuvable")
     return prescription
+
+
+from ...models.patient import Patient as PatientModel
+from .schemas import PatientCreate, PatientResponse, PatientUpdate
+
+@router.get("/patients", response_model=list[PatientResponse])
+async def list_patients(
+    search: Optional[str] = None,
+    limit: int = Query(100, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    _require_seller(current_user)
+    rows = await PatientService.list(db, search=search, limit=limit)
+    result = []
+    for row in rows:
+        r = PatientResponse.model_validate(row)
+        r.client_name = row.client.name if row.client is not None else None
+        r.insured_client_name = row.insured_client.name if row.insured_client is not None else None
+        result.append(r)
+    return result
+
+@router.post("/patients", response_model=PatientResponse, status_code=status.HTTP_201_CREATED)
+async def create_patient(
+    data: PatientCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    _require_seller(current_user)
+    row = await PatientService.create(db, data)
+    r = PatientResponse.model_validate(row)
+    r.client_name = row.client.name if row.client is not None else None
+    r.insured_client_name = row.insured_client.name if row.insured_client is not None else None
+    return r
+
+@router.put("/patients/{patient_id}", response_model=PatientResponse)
+async def update_patient(
+    patient_id: int,
+    data: PatientUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    _require_seller(current_user)
+    row = await PatientService.update(db, patient_id, data)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Patient introuvable")
+    r = PatientResponse.model_validate(row)
+    r.client_name = row.client.name if row.client is not None else None
+    r.insured_client_name = row.insured_client.name if row.insured_client is not None else None
+    return r
+
+@router.delete("/patients/{patient_id}", status_code=204)
+async def delete_patient(
+    patient_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    _require_seller(current_user)
+    if not await PatientService.delete(db, patient_id):
+        raise HTTPException(status_code=404, detail="Patient introuvable")
+    return None

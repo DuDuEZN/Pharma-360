@@ -10,6 +10,7 @@ from .insurance import InsuranceClient, InsuranceStructure
 from .order import Order, OrderItem, Delivery, DeliveryItem
 from .invoice import Invoice
 from .movement import Movement
+from .patient import Employer, Patient
 from .permission import Permission, RolePermission
 from .preorder import Preorder
 from .prescription import Prescription
@@ -45,4 +46,6 @@ __all__ = [
     "InsuranceClient",
     "Prescription",
     "Preorder",
+    "Patient",
+    "Employer",
 ]

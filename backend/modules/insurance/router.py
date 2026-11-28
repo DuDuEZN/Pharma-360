@@ -158,3 +158,48 @@ async def delete_client(
     if not await InsuranceService.delete_client(db, client_id):
         raise HTTPException(status_code=404, detail="Client assuré introuvable")
     return None
+
+
+from .schemas import EmployerCreate, EmployerResponse, EmployerUpdate
+from .service import EmployerService
+
+@router.get("/employers", response_model=list[EmployerResponse])
+async def list_employers(
+    search: Optional[str] = None,
+    limit: int = Query(100, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    rows = await EmployerService.list(db, search=search, limit=limit)
+    return [EmployerResponse.model_validate(r) for r in rows]
+
+@router.post("/employers", response_model=EmployerResponse, status_code=status.HTTP_201_CREATED)
+async def create_employer(
+    data: EmployerCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    row = await EmployerService.create(db, data)
+    return EmployerResponse.model_validate(row)
+
+@router.put("/employers/{employer_id}", response_model=EmployerResponse)
+async def update_employer(
+    employer_id: int,
+    data: EmployerUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    row = await EmployerService.update(db, employer_id, data)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Employeur introuvable")
+    return EmployerResponse.model_validate(row)
+
+@router.delete("/employers/{employer_id}", status_code=204)
+async def delete_employer(
+    employer_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not await EmployerService.delete(db, employer_id):
+        raise HTTPException(status_code=404, detail="Employeur introuvable")
+    return None

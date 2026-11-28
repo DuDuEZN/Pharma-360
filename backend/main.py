@@ -285,6 +285,56 @@ async def startup_event():
                 "CREATE INDEX IF NOT EXISTS ix_preorders_status ON preorders(status)",
             ):
                 await conn.execute(text(index_sql))
+            # Migration douce : Patient + Employer + Client assure.
+            try:
+                async with conn.begin_nested():
+                    for column, ddl in (
+                        ("is_insured", "BOOLEAN NOT NULL DEFAULT FALSE"),
+                        ("insurance_structure_id", "INTEGER REFERENCES insurance_structures(id) ON DELETE SET NULL"),
+                        ("employer_id", "INTEGER REFERENCES employers(id) ON DELETE SET NULL"),
+                        ("policy_number", "VARCHAR(80)"),
+                        ("member_number", "VARCHAR(80)"),
+                        ("coverage_rate", "NUMERIC(5, 2) NOT NULL DEFAULT 0"),
+                    ):
+                        await conn.execute(text(
+                            f"ALTER TABLE customers ADD COLUMN IF NOT EXISTS "
+                            f"{column} {ddl}"
+                        ))
+            except Exception:
+                pass
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS employers (
+                    id SERIAL PRIMARY KEY,
+                    name VARCHAR(150) UNIQUE NOT NULL,
+                    address TEXT,
+                    phone VARCHAR(30),
+                    email VARCHAR(120),
+                    notes TEXT,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """))
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS patients (
+                    id SERIAL PRIMARY KEY,
+                    client_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+                    insured_client_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+                    relation_type VARCHAR(30),
+                    name VARCHAR(150) NOT NULL,
+                    phone VARCHAR(30),
+                    address TEXT,
+                    birth_date DATE,
+                    notes TEXT,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """))
+            for index_sql in (
+                "CREATE INDEX IF NOT EXISTS ix_patients_name ON patients(name)",
+                "CREATE INDEX IF NOT EXISTS ix_patients_client ON patients(client_id)",
+            ):
+                await conn.execute(text(index_sql))
+
             # Tables RBAC roles/permissions (création idempotente).
             await conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS roles (

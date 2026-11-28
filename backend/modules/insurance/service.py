@@ -6,6 +6,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...models.insurance import InsuranceClient, InsuranceStructure
+from ...models.patient import Employer as EmployerModel
 from .schemas import (
     InsuranceClientCreate,
     InsuranceClientResponse,
@@ -195,5 +196,56 @@ class InsuranceService:
         if client is None:
             return False
         await db.delete(client)
+        await db.flush()
+        return True
+
+
+
+class EmployerService:
+    @staticmethod
+    async def list(db, *, search=None, limit=100):
+        q = select(EmployerModel)
+        if search:
+            q = q.where(EmployerModel.name.ilike(f"%{search.strip()}%"))
+        q = q.order_by(EmployerModel.name.asc()).limit(max(1, min(limit, 500)))
+        return (await db.execute(q)).scalars().all()
+
+    @staticmethod
+    async def get(db, employer_id):
+        return await db.get(EmployerModel, employer_id)
+
+    @staticmethod
+    async def create(db, data):
+        row = EmployerModel(
+            name=data.name.strip(),
+            address=data.address,
+            phone=(data.phone or "").strip() or None,
+            email=(data.email or "").strip() or None,
+            notes=data.notes,
+        )
+        db.add(row)
+        await db.flush()
+        await db.refresh(row)
+        return row
+
+    @staticmethod
+    async def update(db, employer_id, data):
+        row = await db.get(EmployerModel, employer_id)
+        if row is None:
+            return None
+        for field, value in data.model_dump(exclude_unset=True).items():
+            if isinstance(value, str):
+                value = value.strip() or (None if field in ("phone", "email", "address", "notes") else value)
+            setattr(row, field, value)
+        await db.flush()
+        await db.refresh(row)
+        return row
+
+    @staticmethod
+    async def delete(db, employer_id):
+        row = await db.get(EmployerModel, employer_id)
+        if row is None:
+            return False
+        await db.delete(row)
         await db.flush()
         return True

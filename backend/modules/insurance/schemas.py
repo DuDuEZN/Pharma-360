@@ -77,3 +77,27 @@ class InsuranceClientResponse(InsuranceClientBase):
 class InsuranceListResponse(BaseModel):
     structures: list[InsuranceStructureResponse] = Field(default_factory=list)
     total: int = 0
+
+
+class EmployerBase(BaseModel):
+    name: str = Field(..., min_length=1, max_length=150)
+    address: Optional[str] = None
+    phone: Optional[str] = Field(None, max_length=30)
+    email: Optional[str] = Field(None, max_length=120)
+    notes: Optional[str] = None
+
+class EmployerCreate(EmployerBase):
+    pass
+
+class EmployerUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=150)
+    address: Optional[str] = None
+    phone: Optional[str] = Field(None, max_length=30)
+    email: Optional[str] = Field(None, max_length=120)
+    notes: Optional[str] = None
+
+class EmployerResponse(EmployerBase):
+    id: int
+    created_at: datetime
+    updated_at: datetime
+    model_config = ConfigDict(from_attributes=True)

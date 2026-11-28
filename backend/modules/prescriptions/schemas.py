@@ -59,3 +59,36 @@ class PrescriptionListResponse(BaseModel):
 
 class AutocompleteResponse(BaseModel):
     items: list[str] = Field(default_factory=list)
+
+
+class PatientBase(BaseModel):
+    client_id: Optional[int] = None
+    insured_client_id: Optional[int] = None
+    relation_type: Optional[str] = Field(None, max_length=30)
+    name: str = Field(..., min_length=1, max_length=150)
+    phone: Optional[str] = Field(None, max_length=30)
+    address: Optional[str] = None
+    birth_date: Optional[str] = None
+    notes: Optional[str] = None
+
+class PatientCreate(PatientBase):
+    pass
+
+class PatientUpdate(BaseModel):
+    client_id: Optional[int] = None
+    insured_client_id: Optional[int] = None
+    relation_type: Optional[str] = Field(None, max_length=30)
+    name: Optional[str] = Field(None, min_length=1, max_length=150)
+    phone: Optional[str] = Field(None, max_length=30)
+    address: Optional[str] = None
+    birth_date: Optional[str] = None
+    notes: Optional[str] = None
+
+class PatientResponse(PatientBase):
+    id: int
+    created_at: datetime
+    updated_at: datetime
+    client_name: Optional[str] = None
+    insured_client_name: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
