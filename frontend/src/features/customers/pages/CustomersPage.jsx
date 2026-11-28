@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/common/Toast'
 import { useAuth } from '@/hooks/useAuth'
 import customersApi from '../api'
+import api from '@/lib/api'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
 
 /**
@@ -72,6 +73,8 @@ const CustomersPage = () => {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [currentCustomer, setCurrentCustomer] = useState(null)
   const [formData, setFormData] = useState(EMPTY_FORM)
+  const [insuranceStructures, setInsuranceStructures] = useState([])
+  const [employers, setEmployers] = useState([])
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -501,8 +504,14 @@ const CustomersPage = () => {
               </div>
               {formData.is_insured && (
                 <div className="space-y-2 border rounded p-3">
-                  <Input placeholder="ID structure assurance" value={formData.insurance_structure_id} onChange={(e) => setFormData((f) => ({ ...f, insurance_structure_id: e.target.value }))} />
-                  <Input placeholder="ID employeur" value={formData.employer_id} onChange={(e) => setFormData((f) => ({ ...f, employer_id: e.target.value }))} />
+                  <select className="w-full border rounded p-2 text-sm" value={formData.insurance_structure_id} onChange={(e) => setFormData((f) => ({ ...f, insurance_structure_id: e.target.value }))}>
+                    <option value="">Assureur (structure)…</option>
+                    {insuranceStructures.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
+                  </select>
+                  <select className="w-full border rounded p-2 text-sm" value={formData.employer_id} onChange={(e) => setFormData((f) => ({ ...f, employer_id: e.target.value }))}>
+                    <option value="">Employeur…</option>
+                    {employers.map((em) => <option key={em.id} value={em.id}>{em.name}</option>)}
+                  </select>
                   <Input placeholder="N° contrat" value={formData.policy_number} onChange={(e) => setFormData((f) => ({ ...f, policy_number: e.target.value }))} />
                   <Input placeholder="N° adherent" value={formData.member_number} onChange={(e) => setFormData((f) => ({ ...f, member_number: e.target.value }))} />
                   <Input type="number" placeholder="Taux %" value={formData.coverage_rate} onChange={(e) => setFormData((f) => ({ ...f, coverage_rate: e.target.value }))} />
