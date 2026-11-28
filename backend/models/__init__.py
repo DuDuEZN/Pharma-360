@@ -7,6 +7,7 @@ from .cash_session import CashSession
 from .category import Category
 from .customer import Customer
 from .insurance import InsuranceClient, InsuranceStructure
+from .insurance_billing import InsuranceInvoice, InsuranceInvoiceLine, InsurancePayment, InsurancePaymentAllocation
 from .order import Order, OrderItem, Delivery, DeliveryItem
 from .invoice import Invoice
 from .movement import Movement
@@ -46,6 +47,10 @@ __all__ = [
     "InsuranceClient",
     "Prescription",
     "Preorder",
+    "InsuranceInvoice",
+    "InsuranceInvoiceLine",
+    "InsurancePayment",
+    "InsurancePaymentAllocation",
     "Patient",
     "Employer",
 ]

@@ -12,6 +12,9 @@ from ...core.database import get_db
 from ...core.security import RBACUtils, get_current_user
 from ...models.user import User
 from .schemas import (
+    EmployerCreate,
+    EmployerResponse,
+    EmployerUpdate,
     InsuranceClientCreate,
     InsuranceClientResponse,
     InsuranceClientUpdate,
@@ -20,6 +23,8 @@ from .schemas import (
     InsuranceStructureUpdate,
 )
 from .service import InsuranceService
+from .billing_service import BillingService
+from .billing_schemas import InvoiceGenerateRequest, InvoiceListResponse, InvoiceResponse, PaymentCreate
 
 router = APIRouter(prefix="/insurance", tags=["insurance"])
 
@@ -111,58 +116,6 @@ async def list_clients(
     )
 
 
-@router.post(
-    "/clients",
-    response_model=InsuranceClientResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-async def create_client(
-    data: InsuranceClientCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    # Le vendeur peut pré-enregistrer un client assuré à la volée.
-    if not RBACUtils.has_permission(current_user.role, "seller"):
-        raise HTTPException(status_code=403, detail="Vendeur ou supérieur requis")
-    try:
-        return await InsuranceService.create_client(db, data)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-
-@router.put("/clients/{client_id}", response_model=InsuranceClientResponse)
-async def update_client(
-    client_id: int,
-    data: InsuranceClientUpdate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    if not RBACUtils.has_permission(current_user.role, "seller"):
-        raise HTTPException(status_code=403, detail="Vendeur ou supérieur requis")
-    try:
-        client = await InsuranceService.update_client(db, client_id, data)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    if client is None:
-        raise HTTPException(status_code=404, detail="Client assuré introuvable")
-    return client
-
-
-@router.delete("/clients/{client_id}", status_code=204)
-async def delete_client(
-    client_id: int,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    _require_manager(current_user)
-    if not await InsuranceService.delete_client(db, client_id):
-        raise HTTPException(status_code=404, detail="Client assuré introuvable")
-    return None
-
-
-from .schemas import EmployerCreate, EmployerResponse, EmployerUpdate
-from .service import EmployerService
-
 @router.get("/employers", response_model=list[EmployerResponse])
 async def list_employers(
     search: Optional[str] = None,
@@ -203,3 +156,97 @@ async def delete_employer(
     if not await EmployerService.delete(db, employer_id):
         raise HTTPException(status_code=404, detail="Employeur introuvable")
     return None
+
+
+from .billing_schemas import InvoiceGenerateRequest, InvoiceListResponse, InvoiceResponse, PaymentCreate
+from .billing_service import BillingService
+
+@router.get("/invoices", response_model=InvoiceListResponse)
+async def list_invoices(
+    structure_id: Optional[int] = None,
+    status: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    rows = await BillingService.list_invoices(db, structure_id=structure_id, status=status)
+    items = []
+    for r in rows:
+        resp = InvoiceResponse.model_validate(r)
+        resp.structure_name = r.structure.name if r.structure is not None else None
+        resp.remaining = r.remaining
+        items.append(resp)
+    return InvoiceListResponse(items=items, total=len(items))
+
+@router.post("/invoices/generate", response_model=InvoiceResponse, status_code=status.HTTP_201_CREATED)
+async def generate_invoice(
+    data: InvoiceGenerateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from datetime import datetime as _dt
+    try:
+        ps = _dt.strptime(data.period_start, "%Y-%m-%d").date()
+        pe = _dt.strptime(data.period_end, "%Y-%m-%d").date()
+        due = _dt.strptime(data.due_date, "%Y-%m-%d").date() if data.due_date else None
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Date invalide (YYYY-MM-DD)")
+    try:
+        inv = await BillingService.generate_invoice(
+            db, structure_id=data.insurance_structure_id,
+            period_start=ps, period_end=pe, due_date=due,
+            notes=data.notes, user_id=current_user.id,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    resp = InvoiceResponse.model_validate(inv)
+    resp.structure_name = inv.structure.name if inv.structure is not None else None
+    resp.remaining = inv.remaining
+    return resp
+
+@router.get("/invoices/{invoice_id}", response_model=InvoiceResponse)
+async def get_invoice(
+    invoice_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    inv = await BillingService.get_invoice(db, invoice_id)
+    if inv is None:
+        raise HTTPException(status_code=404, detail="Facture introuvable")
+    resp = InvoiceResponse.model_validate(inv)
+    resp.structure_name = inv.structure.name if inv.structure is not None else None
+    resp.remaining = inv.remaining
+    return resp
+
+@router.put("/invoices/{invoice_id}/status", response_model=InvoiceResponse)
+async def update_invoice_status(
+    invoice_id: int,
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        inv = await BillingService.update_status(db, invoice_id, body.get("status"))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if inv is None:
+        raise HTTPException(status_code=404, detail="Facture introuvable")
+    resp = InvoiceResponse.model_validate(inv)
+    resp.structure_name = inv.structure.name if inv.structure is not None else None
+    resp.remaining = inv.remaining
+    return resp
+
+@router.post("/payments", status_code=status.HTTP_201_CREATED)
+async def record_payment(
+    data: PaymentCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        pay = await BillingService.record_payment(
+            db, structure_id=data.insurance_structure_id, amount=data.amount,
+            method=data.method, reference=data.reference, notes=data.notes,
+            allocations=data.allocations, user_id=current_user.id,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"id": pay.id, "amount": pay.amount}

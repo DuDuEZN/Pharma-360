@@ -335,6 +335,67 @@ async def startup_event():
             ):
                 await conn.execute(text(index_sql))
 
+
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS insurance_invoices (
+                    id SERIAL PRIMARY KEY,
+                    invoice_number VARCHAR(50) UNIQUE NOT NULL,
+                    insurance_structure_id INTEGER NOT NULL REFERENCES insurance_structures(id) ON DELETE CASCADE,
+                    period_start DATE NOT NULL,
+                    period_end DATE NOT NULL,
+                    status VARCHAR(30) NOT NULL DEFAULT 'Brouillon',
+                    issue_date TIMESTAMPTZ,
+                    due_date DATE,
+                    total_amount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+                    paid_amount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+                    notes TEXT,
+                    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """))
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS insurance_invoice_lines (
+                    id SERIAL PRIMARY KEY,
+                    invoice_id INTEGER NOT NULL REFERENCES insurance_invoices(id) ON DELETE CASCADE,
+                    sale_id INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+                    sale_date TIMESTAMPTZ,
+                    assured_name VARCHAR(150),
+                    patient_name VARCHAR(150),
+                    employer_name VARCHAR(150),
+                    policy_number VARCHAR(80),
+                    member_number VARCHAR(80),
+                    prescriber_name VARCHAR(150),
+                    total_amount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+                    insurance_amount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+                    patient_amount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+                    CONSTRAINT uq_invoice_sale UNIQUE (invoice_id, sale_id)
+                )
+            """))
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS insurance_payments (
+                    id SERIAL PRIMARY KEY,
+                    insurance_structure_id INTEGER NOT NULL REFERENCES insurance_structures(id) ON DELETE CASCADE,
+                    payment_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    amount NUMERIC(12, 2) NOT NULL,
+                    method VARCHAR(50),
+                    reference VARCHAR(100),
+                    notes TEXT,
+                    attachment_path VARCHAR(255),
+                    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """))
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS insurance_payment_allocations (
+                    id SERIAL PRIMARY KEY,
+                    payment_id INTEGER NOT NULL REFERENCES insurance_payments(id) ON DELETE CASCADE,
+                    invoice_id INTEGER NOT NULL REFERENCES insurance_invoices(id) ON DELETE CASCADE,
+                    amount NUMERIC(12, 2) NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """))
+
             # Tables RBAC roles/permissions (création idempotente).
             await conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS roles (
