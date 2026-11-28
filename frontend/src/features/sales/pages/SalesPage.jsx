@@ -84,6 +84,7 @@ function SalesPage() {
   const [insuranceClientId, setInsuranceClientId] = useState('')
   const [insuranceRate, setInsuranceRate] = useState('')
   const [allowPreorder, setAllowPreorder] = useState(false)
+  const [isCredit, setIsCredit] = useState(false)
   const [preorderName, setPreorderName] = useState('')
   const [preorderPhone, setPreorderPhone] = useState('')
   const [newCustomer, setNewCustomer] = useState({ name: '', phone: '', email: '' })
@@ -487,6 +488,7 @@ function SalesPage() {
       is_insurance_sale: Boolean(insuranceStructureId || insuranceClientId),
       insurance_rate: insuranceRate ? Number(insuranceRate) : 0,
       allow_preorder: allowPreorder,
+      is_credit: isCredit,
       preorder_customer_name: preorderName || selectedCustomer?.name || '',
       preorder_customer_phone: preorderPhone || selectedCustomer?.phone || '',
       prescription: prescription,
@@ -910,6 +912,12 @@ function SalesPage() {
             )}
           </CardContent>
           <CardFooter className="flex flex-col gap-2">
+            {['admin','manager'].includes(user?.role) && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={isCredit} onChange={(e) => setIsCredit(e.target.checked)} />
+                Vente a credit (gestionnaire)
+              </label>
+            )}
             <Button
               className="w-full"
               onClick={openConfirm}

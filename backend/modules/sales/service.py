@@ -88,6 +88,13 @@ class SaleService:
         # Validate items and select FEFO batches
         validated_items = []
         errors = []
+        if getattr(sale_data, "is_credit", False):
+            role = getattr(current_user, "role", None)
+            if role not in ("manager", "admin"):
+                return SaleValidationResponse(
+                    success=False,
+                    errors=["La vente a credit est reservee au gestionnaire"],
+                )
         # Quantités de vrac déjà demandées par les autres lignes du panier,
         # pour ne pas survendre un même lot sur plusieurs lignes.
         bulk_requests: dict[int, int] = {}
@@ -383,7 +390,7 @@ class SaleService:
             tax_amount=0.00,
             discount=0.00,
             total=0.00,
-            payment_method=None,
+            payment_method=("credit" if getattr(sale_data, "is_credit", False) else None),
             notes=sale_data.notes,
             insurance_structure_id=(
                 insurance_structure.id if insurance_structure else None

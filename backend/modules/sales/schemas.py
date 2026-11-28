@@ -63,6 +63,7 @@ class SaleBase(BaseModel):
     insurance_amount: Decimal = Field(default=Decimal("0"), ge=0, description="Part assurance")
     patient_amount: Decimal = Field(default=Decimal("0"), ge=0, description="Part client")
     has_preorder: bool = Field(default=False, description="La vente contient une précommande")
+    is_credit: bool = Field(default=False, description="Vente a credit (reserve au gestionnaire)")
 
 
 # Sale Item Create Schema
