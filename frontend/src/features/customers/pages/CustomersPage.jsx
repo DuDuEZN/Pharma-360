@@ -164,6 +164,12 @@ const CustomersPage = () => {
       country: customer.country || 'Bénin',
       tax_id: customer.tax_id || '',
       loyalty_points: customer.loyalty_points || 0,
+      is_insured: Boolean(customer.is_insured),
+      insurance_structure_id: customer.insurance_structure_id || '',
+      employer_id: customer.employer_id || '',
+      policy_number: customer.policy_number || '',
+      member_number: customer.member_number || '',
+      coverage_rate: customer.coverage_rate || 0,
     })
     setIsDialogOpen(true)
   }
@@ -189,6 +195,12 @@ const CustomersPage = () => {
         country: formData.country.trim() || null,
         tax_id: formData.tax_id.trim() || null,
         loyalty_points: Number(formData.loyalty_points) || 0,
+        is_insured: Boolean(formData.is_insured),
+        insurance_structure_id: formData.is_insured && formData.insurance_structure_id ? Number(formData.insurance_structure_id) : null,
+        employer_id: formData.is_insured && formData.employer_id ? Number(formData.employer_id) : null,
+        policy_number: formData.is_insured ? (formData.policy_number.trim() || null) : null,
+        member_number: formData.is_insured ? (formData.member_number.trim() || null) : null,
+        coverage_rate: formData.is_insured ? (Number(formData.coverage_rate) || 0) : 0,
       }
 
       if (currentCustomer) {
@@ -481,6 +493,21 @@ const CustomersPage = () => {
                   placeholder="NIF / IFU"
                 />
               </div>
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={formData.is_insured} onChange={(e) => setFormData((f) => ({ ...f, is_insured: e.target.checked }))} />
+                  Client assure
+                </label>
+              </div>
+              {formData.is_insured && (
+                <div className="space-y-2 border rounded p-3">
+                  <Input placeholder="ID structure assurance" value={formData.insurance_structure_id} onChange={(e) => setFormData((f) => ({ ...f, insurance_structure_id: e.target.value }))} />
+                  <Input placeholder="ID employeur" value={formData.employer_id} onChange={(e) => setFormData((f) => ({ ...f, employer_id: e.target.value }))} />
+                  <Input placeholder="N° contrat" value={formData.policy_number} onChange={(e) => setFormData((f) => ({ ...f, policy_number: e.target.value }))} />
+                  <Input placeholder="N° adherent" value={formData.member_number} onChange={(e) => setFormData((f) => ({ ...f, member_number: e.target.value }))} />
+                  <Input type="number" placeholder="Taux %" value={formData.coverage_rate} onChange={(e) => setFormData((f) => ({ ...f, coverage_rate: e.target.value }))} />
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="loyalty_points">Points de fidélité</Label>
                 <Input
