@@ -59,6 +59,16 @@ export default function PrescriptionsPage() {
                     Prescripteur : {p.prescriber_name} ({p.prescriber_registration}) · {p.health_structure}
                   </div>
                   {p.sale_number && <div className="text-xs text-gray-400">Vente : {p.sale_number}</div>}
+                  {p.scan_path && (
+                    <a
+                      href={p.scan_path}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-block text-xs text-primary-600 underline"
+                    >
+                      Voir / télécharger le scan
+                    </a>
+                  )}
                 </div>
               ))}
               {items.length === 0 && <p className="text-gray-500">Aucune ordonnance.</p>}

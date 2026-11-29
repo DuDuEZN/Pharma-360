@@ -14,6 +14,9 @@ import {
   UserPlus,
   X,
   Percent,
+  Receipt,
+  Camera,
+  FileText,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { useCart, getItemUnitPrice } from '@/providers/CartProvider'
@@ -88,11 +91,14 @@ function SalesPage() {
   })
   const [insuredClients, setInsuredClients] = useState([])
   const [selectedInsured, setSelectedInsured] = useState(null)
-  // Ordonnance / assurance / précommande
-  const [prescription, setPrescription] = useState(null)
-  const [insuranceStructureId, setInsuranceStructureId] = useState('')
-  const [insuranceClientId, setInsuranceClientId] = useState('')
-  const [insuranceRate, setInsuranceRate] = useState('')
+  const [prescriberSuggestions, setPrescriberSuggestions] = useState([])
+  const [structureSuggestions, setStructureSuggestions] = useState([])
+  const [patientQuery, setPatientQuery] = useState('')
+  const [patientResults, setPatientResults] = useState([])
+  const [scanFile, setScanFile] = useState(null)
+  const [scanPreview, setScanPreview] = useState('')
+  const [selectedPatientClient, setSelectedPatientClient] = useState(null)
+  // Précommande
   const [allowPreorder, setAllowPreorder] = useState(false)
   const [isCredit, setIsCredit] = useState(false)
   const [preorderName, setPreorderName] = useState('')
@@ -134,6 +140,89 @@ function SalesPage() {
     }
     loadInsured()
   }, [])
+
+  // --- Auto-complétion prescripteur / structure (ventes sous ordonnance) ---
+  useEffect(() => {
+    if (saleType === 'simple') return undefined
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        const registration = prescriptionForm.prescriber_registration.trim()
+        const [byPrescriber, byStructure] = await Promise.all([
+          api.get('/prescriptions/autocomplete', {
+            params: {
+              field: registration ? 'registration' : 'prescriber',
+              q: registration || prescriptionForm.prescriber_name.trim(),
+              limit: 6,
+            },
+          }),
+          api.get('/prescriptions/autocomplete', {
+            params: {
+              field: 'structure',
+              q: prescriptionForm.health_structure.trim(),
+              limit: 6,
+            },
+          }),
+        ])
+        if (!cancelled) {
+          setPrescriberSuggestions(byPrescriber.data?.items || [])
+          setStructureSuggestions(byStructure.data?.items || [])
+        }
+      } catch (e) {
+        if (!cancelled) {
+          setPrescriberSuggestions([])
+          setStructureSuggestions([])
+        }
+      }
+    }, 250)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [
+    saleType,
+    prescriptionForm.prescriber_name,
+    prescriptionForm.prescriber_registration,
+    prescriptionForm.health_structure,
+  ])
+
+  // --- Recherche du patient (client déjà enregistré) ---------------------
+  useEffect(() => {
+    const trimmed = patientQuery.trim()
+    if (saleType === 'simple' || !trimmed) {
+      setPatientResults([])
+      return undefined
+    }
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        const response = await api.get('/customers/', {
+          params: { name: trimmed, limit: 6 },
+        })
+        if (!cancelled) {
+          const data = response.data
+          setPatientResults(Array.isArray(data) ? data : data?.customers || [])
+        }
+      } catch (e) {
+        if (!cancelled) setPatientResults([])
+      }
+    }, 300)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [patientQuery, saleType])
+
+  useEffect(() => () => {
+    if (scanPreview) URL.revokeObjectURL(scanPreview)
+  }, [scanPreview])
+
+  const handleScanFileChange = (event) => {
+    const file = event.target.files?.[0] || null
+    setScanFile(file)
+    setScanPreview(file ? URL.createObjectURL(file) : '')
+  }
+
   const fetchProducts = useCallback(async (query = '') => {
     const trimmed = query.trim()
     if (!trimmed) {
@@ -467,8 +556,8 @@ function SalesPage() {
 
   const handleSendToCashier = async () => {
     if (saleType !== 'simple') {
-      if (!prescriptionForm.prescriber_name.trim() || !prescriptionForm.prescriber_registration.trim() || !prescriptionForm.health_structure.trim()) {
-        addToast({ type: 'error', title: 'Ordonnance incomplète', message: 'Prescripteur, numéro d\'enregistrement et structure sanitaire sont obligatoires.' })
+      if (!prescriptionForm.prescriber_name.trim() || !prescriptionForm.prescriber_registration.trim() || !prescriptionForm.health_structure.trim() || !prescriptionForm.patient_name.trim()) {
+        addToast({ type: 'error', title: 'Ordonnance incomplète', message: 'Prescripteur, numéro d\'enregistrement, structure sanitaire et patient sont obligatoires.' })
         return
       }
     }
@@ -494,41 +583,72 @@ function SalesPage() {
       return
     }
 
-    if (cartItems.some((item) => !item.batch?.id)) {
+    if (cartItems.some((item) => !item.isPreorder && !item.batch?.id)) {
       addToast({
         type: 'error',
         title: 'Lot manquant',
-        message: 'Chaque produit doit être associé à un lot',
+        message: 'Chaque produit en stock doit être associé à un lot',
       })
       return
     }
 
+    // Le scan est envoyé séparément puis référencé sur l'ordonnance.
+    let scanPath = null
+    if (scanFile && saleType !== 'simple') {
+      setIsSubmitting(true)
+      try {
+        const formData = new FormData()
+        formData.append('file', scanFile)
+        const uploaded = await api.post('/sales/prescription-scans', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        })
+        scanPath = uploaded.data?.path || null
+      } catch (error) {
+        addToast({
+          type: 'error',
+          title: 'Scan non envoyé',
+          message: error.response?.data?.detail || 'Impossible de joindre le scan de l\'ordonnance',
+        })
+        setIsSubmitting(false)
+        return
+      } finally {
+        setIsSubmitting(false)
+      }
+    }
+
+    const effectiveCustomer = saleType === 'assurance' ? selectedInsured : selectedCustomer
     const saleData = {
       user_id: user.id,
-      customer_id: selectedCustomer?.id ?? null,
+      customer_id: effectiveCustomer?.id ?? null,
       status: 'pending',
       subtotal: cartTotal,
       tax_amount: taxAmount,
       discount: discountAmount,
       total: grandTotal,
-      notes: selectedCustomer
-        ? `Client : ${selectedCustomer.name}${selectedCustomer.phone ? ` (${selectedCustomer.phone})` : ''}`
+      notes: effectiveCustomer
+        ? `Client : ${effectiveCustomer.name}${effectiveCustomer.phone ? ` (${effectiveCustomer.phone})` : ''}`
         : 'Client anonyme',
-      insurance_structure_id: (saleType === 'assurance' && selectedInsured) ? Number(selectedInsured.insurance_structure_id) : (insuranceStructureId ? Number(insuranceStructureId) : null),
-      insurance_client_id: (saleType === 'assurance' && selectedInsured) ? Number(selectedInsured.id) : (insuranceClientId ? Number(insuranceClientId) : null),
+      insurance_structure_id: saleType === 'assurance' && selectedInsured?.insurance_structure_id
+        ? Number(selectedInsured.insurance_structure_id)
+        : null,
+      insurance_client_id: null,
       is_insurance_sale: saleType === 'assurance',
-      insurance_rate: (saleType === 'assurance' && selectedInsured) ? Number(selectedInsured.coverage_rate || 0) : (insuranceRate ? Number(insuranceRate) : 0),
+      insurance_rate: saleType === 'assurance' && selectedInsured
+        ? Number(selectedInsured.coverage_rate || 0)
+        : 0,
       allow_preorder: allowPreorder,
       is_credit: isCredit,
-      preorder_customer_name: preorderName || selectedCustomer?.name || '',
-      preorder_customer_phone: preorderPhone || selectedCustomer?.phone || '',
+      preorder_customer_name: preorderName || effectiveCustomer?.name || '',
+      preorder_customer_phone: preorderPhone || effectiveCustomer?.phone || '',
       prescription: saleType !== 'simple'
         ? {
             prescription_type: saleType === 'assurance' ? 'ASSURANCE' : 'SIMPLE',
-            prescriber_name: prescriptionForm.prescriber_name,
-            prescriber_registration: prescriptionForm.prescriber_registration,
-            health_structure: prescriptionForm.health_structure,
-            patient_name: prescriptionForm.patient_name || selectedCustomer?.name || 'Patient',
+            prescriber_name: prescriptionForm.prescriber_name.trim(),
+            prescriber_registration: prescriptionForm.prescriber_registration.trim(),
+            health_structure: prescriptionForm.health_structure.trim(),
+            patient_name: prescriptionForm.patient_name.trim(),
+            patient_client_id: selectedPatientClient?.id || null,
+            scan_path: scanPath,
           }
         : null,
       items: cartItems.map((item) => ({
@@ -606,10 +726,10 @@ function SalesPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <ShoppingCart className="h-5 w-5 text-primary-600" />
-            Nouvelle vente
+            Vente
           </CardTitle>
           <CardDescription>
-            Choisissez un client (ou restez en anonyme), ajoutez les produits puis envoyez à la caisse.
+            Choisissez le type de vente, le client si nécessaire, ajoutez les produits puis envoyez à la caisse.
           </CardDescription>
         </CardHeader>
       </Card>
@@ -636,43 +756,128 @@ function SalesPage() {
                 <option value="assurance">Vente sous assurance</option>
               </select>
               {saleType !== 'simple' && (
-                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                  <Input
-                    placeholder="Prescripteur (nom)"
-                    value={prescriptionForm.prescriber_name}
-                    onChange={(e) => setPrescriptionForm({ ...prescriptionForm, prescriber_name: e.target.value })}
-                  />
-                  <Input
-                    placeholder="N° enregistrement"
-                    value={prescriptionForm.prescriber_registration}
-                    onChange={(e) => setPrescriptionForm({ ...prescriptionForm, prescriber_registration: e.target.value })}
-                  />
-                  <Input
-                    placeholder="Structure sanitaire"
-                    value={prescriptionForm.health_structure}
-                    onChange={(e) => setPrescriptionForm({ ...prescriptionForm, health_structure: e.target.value })}
-                  />
-                  <Input
-                    placeholder="Patient"
-                    value={prescriptionForm.patient_name}
-                    onChange={(e) => setPrescriptionForm({ ...prescriptionForm, patient_name: e.target.value })}
-                  />
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div className="space-y-1">
+                      <Label>Prescripteur</Label>
+                      <Input
+                        list="prescriber-suggestions"
+                        placeholder="Nom du prescripteur"
+                        value={prescriptionForm.prescriber_name}
+                        onChange={(e) => setPrescriptionForm({ ...prescriptionForm, prescriber_name: e.target.value })}
+                      />
+                      <datalist id="prescriber-suggestions">
+                        {prescriberSuggestions.map((item) => <option key={item} value={item} />)}
+                      </datalist>
+                    </div>
+                    <div className="space-y-1">
+                      <Label>Numéro d'enregistrement</Label>
+                      <Input
+                        list="registration-suggestions"
+                        placeholder="N° unique"
+                        value={prescriptionForm.prescriber_registration}
+                        onChange={(e) => setPrescriptionForm({ ...prescriptionForm, prescriber_registration: e.target.value })}
+                      />
+                      <datalist id="registration-suggestions">
+                        {prescriberSuggestions.map((item) => <option key={item} value={item} />)}
+                      </datalist>
+                    </div>
+                    <div className="space-y-1 md:col-span-2">
+                      <Label>Structure sanitaire</Label>
+                      <Input
+                        list="structure-suggestions"
+                        placeholder="Hôpital, clinique, centre de santé, cabinet"
+                        value={prescriptionForm.health_structure}
+                        onChange={(e) => setPrescriptionForm({ ...prescriptionForm, health_structure: e.target.value })}
+                      />
+                      <datalist id="structure-suggestions">
+                        {structureSuggestions.map((item) => <option key={item} value={item} />)}
+                      </datalist>
+                    </div>
+                    <div className="space-y-1 md:col-span-2">
+                      <Label>Patient</Label>
+                      <Input
+                        placeholder="Rechercher un client ou saisir un nouveau patient"
+                        value={patientQuery}
+                        onChange={(e) => {
+                          const value = e.target.value
+                          setPatientQuery(value)
+                          if (!selectedPatientClient) {
+                            setPrescriptionForm((prev) => ({ ...prev, patient_name: value }))
+                          }
+                        }}
+                      />
+                      {patientResults.length > 0 && !selectedPatientClient && (
+                        <div className="max-h-32 overflow-auto rounded-xl border border-black/10 bg-white p-1 text-sm dark:border-white/15 dark:bg-secondary-900">
+                          {patientResults.map((client) => (
+                            <button
+                              key={client.id}
+                              type="button"
+                              className="block w-full rounded-lg px-3 py-2 text-left hover:bg-primary-500/10"
+                              onClick={() => {
+                                setSelectedPatientClient(client)
+                                setPrescriptionForm((prev) => ({ ...prev, patient_name: client.name }))
+                                setPatientQuery(client.name)
+                                setPatientResults([])
+                              }}
+                            >
+                              {client.name} {client.phone ? `· ${client.phone}` : ''}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {selectedPatientClient && (
+                        <button
+                          type="button"
+                          className="text-xs text-primary-600 underline"
+                          onClick={() => {
+                            setSelectedPatientClient(null)
+                            setPatientQuery('')
+                            setPrescriptionForm((prev) => ({ ...prev, patient_name: '' }))
+                          }}
+                        >
+                          Changer de patient
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <Label>Photo / scan de l'ordonnance</Label>
+                    <Input
+                      type="file"
+                      accept="image/*,.pdf"
+                      capture="environment"
+                      onChange={handleScanFileChange}
+                    />
+                    {scanPreview && (
+                      <img
+                        src={scanPreview}
+                        alt="Aperçu du scan de l'ordonnance"
+                        className="h-32 w-auto rounded-lg border border-black/10 object-contain"
+                      />
+                    )}
+                  </div>
                 </div>
               )}
               {saleType === 'assurance' && (
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">Client assuré</label>
+                  <div className="flex items-center justify-between">
+                    <Label>Client assuré</Label>
+                    <a
+                      href="/clients"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs text-primary-600 underline"
+                    >
+                      Créer / modifier un client
+                    </a>
+                  </div>
                   <select
                     className="h-10 w-full rounded-xl border border-black/10 bg-white/70 px-3 text-sm dark:border-white/15 dark:bg-white/5 dark:text-white"
                     value={selectedInsured?.id || ''}
                     onChange={(e) => {
                       const found = insuredClients.find((c) => String(c.id) === e.target.value)
                       setSelectedInsured(found || null)
-                      if (found) {
-                        setInsuranceStructureId(String(found.insurance_structure_id || ''))
-                        setInsuranceClientId(String(found.id))
-                        setInsuranceRate(String(found.coverage_rate || ''))
-                      }
                     }}
                   >
                     <option value="">Sélectionner un client assuré…</option>

@@ -28,6 +28,12 @@ class PrescriptionInline(BaseModel):
     prescriber_registration: str = Field(..., min_length=1, max_length=100)
     health_structure: str = Field(..., min_length=1, max_length=150)
     patient_name: str = Field(..., min_length=1, max_length=150)
+    patient_client_id: Optional[int] = Field(
+        None, description="Client lié au patient, lorsqu'il est enregistré"
+    )
+    scan_path: Optional[str] = Field(
+        None, max_length=255, description="Chemin du scan de l'ordonnance"
+    )
     notes: Optional[str] = None
 
 

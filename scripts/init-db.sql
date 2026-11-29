@@ -681,10 +681,13 @@ CREATE TABLE IF NOT EXISTS prescriptions (
     insurance_structure_id INTEGER REFERENCES insurance_structures(id) ON DELETE SET NULL,
     insurance_client_id INTEGER REFERENCES insurance_clients(id) ON DELETE SET NULL,
     notes TEXT,
+    scan_path VARCHAR(255),
     created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS scan_path VARCHAR(255);
 
 CREATE TABLE IF NOT EXISTS preorders (
     id SERIAL PRIMARY KEY,

@@ -13,6 +13,7 @@ class PrescriptionBase(BaseModel):
     prescriber_registration: str = Field(..., min_length=1, max_length=100)
     health_structure: str = Field(..., min_length=1, max_length=150)
     notes: Optional[str] = None
+    scan_path: Optional[str] = Field(None, max_length=255)
 
 
 class PrescriptionCreate(PrescriptionBase):
@@ -29,6 +30,7 @@ class PrescriptionUpdate(BaseModel):
     prescriber_registration: Optional[str] = Field(None, min_length=1, max_length=100)
     health_structure: Optional[str] = Field(None, min_length=1, max_length=150)
     notes: Optional[str] = None
+    scan_path: Optional[str] = Field(None, max_length=255)
 
 
 class PrescriptionResponse(PrescriptionBase):

@@ -105,8 +105,9 @@ class SaleService:
         # ------------------------------------------------------------------
         # Assurance : structure + client (existant ou créé à la volée)
         # ------------------------------------------------------------------
-        rate_explicit = "insurance_rate" in getattr(
-            sale_data, "model_fields_set", set()
+        rate_explicit = (
+            "insurance_rate" in getattr(sale_data, "model_fields_set", set())
+            and bool(sale_data.insurance_rate)
         )
         insurance_mode = rules.insurance_mode_enabled(
             structure_id=sale_data.insurance_structure_id,
@@ -118,7 +119,24 @@ class SaleService:
 
         insurance_structure = None
         insurance_client = None
+        insured_customer = None
         coverage_rate = rules.normalize_rate(sale_data.insurance_rate or 0)
+
+        # L'assuré est un client avec la case « Assuré » cochée : la vente
+        # sélectionne ce client, jamais une entité séparée.
+        if insurance_mode and sale_data.customer_id:
+            insured_customer = await db.get(Customer, sale_data.customer_id)
+            if insured_customer is None or not insured_customer.is_insured:
+                errors.append("Le client sélectionné n'est pas un client assuré")
+            else:
+                if not sale_data.insurance_structure_id:
+                    sale_data.insurance_structure_id = (
+                        insured_customer.insurance_structure_id
+                    )
+                if not rate_explicit and insured_customer.coverage_rate is not None:
+                    coverage_rate = rules.normalize_rate(
+                        insured_customer.coverage_rate
+                    )
 
         if sale_data.insurance_structure_id:
             insurance_structure = await db.get(
@@ -345,7 +363,11 @@ class SaleService:
                 "pour générer le code de retrait"
             )
 
-        # Verrou ordonnance : seulement si un produit du panier l'exige.
+        # Toute vente sous assurance est aussi sous ordonnance.
+        if insurance_mode:
+            requires_prescription = True
+
+        # Verrou ordonnance : produit concerné ou vente sous assurance.
         if requires_prescription and sale_data.prescription is None:
             errors.append(
                 "Ordonnance obligatoire : un produit du panier exige une "
@@ -417,7 +439,7 @@ class SaleService:
             prescription_record = Prescription(
                 prescription_number=await _generate_prescription_number(db),
                 sale_id=new_sale.id,
-                customer_id=sale_data.customer_id,
+                customer_id=rx.patient_client_id or sale_data.customer_id,
                 prescription_type=rx_type,
                 patient_name=rx.patient_name.strip(),
                 prescriber_name=rx.prescriber_name.strip(),
@@ -430,6 +452,7 @@ class SaleService:
                     insurance_client.id if insurance_client else None
                 ),
                 notes=rx.notes,
+                scan_path=rx.scan_path,
                 created_by=current_user.id,
             )
             db.add(prescription_record)

@@ -3,12 +3,16 @@ Sales API Endpoints for Pharmacie 360 Backend
 FastAPI endpoints for sale management with FEFO batch selection
 """
 
+import os
 from datetime import date
+from pathlib import Path
 from typing import Annotated, Optional
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...core.config import settings
 from ...core.database import get_db
 from ...core.logging import get_logger
 from ...core.security import RBACUtils, get_current_user, get_current_user_with_role
@@ -236,6 +240,49 @@ async def create_sale(
     return await SaleService.create_sale(
         sale_data=sale_data, db=db, current_user=current_user
     )
+
+
+@router.post(
+    "/prescription-scans",
+    summary="Joindre le scan d'une ordonnance",
+    description="Enregistre le scan/photo saisi depuis la page Vente",
+)
+async def upload_prescription_scan(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+):
+    if not RBACUtils.has_permission(current_user.role, "seller"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accès réservé aux vendeurs et supérieurs",
+        )
+
+    allowed = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
+    extension = Path(file.filename or "").suffix.lower()
+    if extension not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Format accepté : JPG, PNG, WEBP ou PDF",
+        )
+
+    content = await file.read()
+    if len(content) > settings.max_upload_size:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Le fichier dépasse la taille maximale autorisée",
+        )
+
+    base_dir = (
+        "/app/uploads/prescriptions"
+        if os.path.isdir("/app/uploads")
+        else os.path.join(os.getcwd(), "uploads", "prescriptions")
+    )
+    os.makedirs(base_dir, exist_ok=True)
+    filename = f"{uuid4().hex}{extension}"
+    with open(os.path.join(base_dir, filename), "wb") as destination:
+        destination.write(content)
+
+    return {"path": f"/uploads/prescriptions/{filename}", "filename": filename}
 
 
 @router.post(
