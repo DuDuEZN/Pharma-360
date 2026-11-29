@@ -36,6 +36,10 @@ class CustomerBase(BaseModel):
         default_factory=list,
         description="Catégories de produits prises en charge pour cet assuré",
     )
+    uncovered_category_ids: List[int] = Field(
+        default_factory=list,
+        description="Catégories de produits exclues du remboursement pour cet assuré",
+    )
 
 
 class CustomerCreate(CustomerBase):
@@ -77,12 +81,17 @@ class CustomerUpdate(BaseModel):
     member_number: Optional[str] = Field(None, max_length=80)
     coverage_rate: Optional[float] = Field(None, ge=0, le=100)
     covered_category_ids: Optional[List[int]] = None
+    uncovered_category_ids: Optional[List[int]] = None
 
 
 class CustomerResponse(CustomerBase):
     """Schema for customer response"""
 
     id: int = Field(..., description="Customer ID")
+    uncovered_categories_configured: bool = Field(
+        default=False,
+        description="La fiche utilise la logique des catégories non couvertes",
+    )
     created_at: datetime = Field(..., description="Creation timestamp")
     updated_at: datetime = Field(..., description="Last update timestamp")
     total_purchases: float = Field(default=0.0, description="Total purchase amount")

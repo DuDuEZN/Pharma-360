@@ -118,6 +118,9 @@ class InsuredCustomerResponse(BaseModel):
     coverage_rate: Decimal = 0
     covered_category_ids: list[int] = []
     covered_category_names: list[str] = []
+    uncovered_category_ids: list[int] = []
+    uncovered_category_names: list[str] = []
+    uncovered_categories_configured: bool = False
     is_active: bool = True
     created_at: datetime
     updated_at: datetime

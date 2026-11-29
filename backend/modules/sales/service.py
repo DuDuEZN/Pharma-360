@@ -72,6 +72,31 @@ async def _generate_pickup_code(db: AsyncSession) -> str:
     return f"PK-{uuid4().hex[:8].upper()}"
 
 
+async def _insurance_category_filters(
+    db: AsyncSession, customer: Customer | None
+):
+    """Résout les filtres de catégories d'une vente assurée.
+
+    Retourne ``(couvertes, non_couvertes, snapshot_couvert, snapshot_non_couvert)``.
+    Les fiches historiques conservent leur logique « catégories couvertes ».
+    """
+    if customer is None:
+        return None, None, None, None
+
+    def as_csv(values) -> str:
+        return ",".join(str(value) for value in sorted(set(values)))
+
+    if customer.uncovered_categories_configured:
+        uncovered = set(customer.uncovered_category_ids)
+        all_ids = set((await db.execute(select(Category.id))).scalars().all())
+        covered = all_ids - uncovered
+        return covered, uncovered, as_csv(covered), as_csv(uncovered)
+
+    covered_ids = list(customer.covered_category_ids or [])
+    covered = set(covered_ids) if covered_ids else None
+    return covered, None, (as_csv(covered_ids) if covered_ids else None), None
+
+
 class SaleService:
     """Service for handling sale operations"""
 
@@ -261,16 +286,19 @@ class SaleService:
                 insured_customer.member_number if insured_customer else None
             ),
             "covered_categories_snapshot": None,
+            "uncovered_categories_snapshot": None,
         }
         covered_category_ids: Optional[set[int]] = None
+        uncovered_category_ids: Optional[set[int]] = None
         if insured_customer is not None:
-            category_ids = list(insured_customer.covered_category_ids or [])
-            insured_snapshot["covered_categories_snapshot"] = ",".join(
-                str(value) for value in category_ids
-            )
-            # Liste vide = aucune restriction explicitly définie sur la fiche
-            # client : toutes les catégories sont remboursées.
-            covered_category_ids = set(category_ids) if category_ids else None
+            (
+                covered_category_ids,
+                uncovered_category_ids,
+                covered_snapshot,
+                uncovered_snapshot,
+            ) = await _insurance_category_filters(db, insured_customer)
+            insured_snapshot["covered_categories_snapshot"] = covered_snapshot
+            insured_snapshot["uncovered_categories_snapshot"] = uncovered_snapshot
             if insured_customer.employer_id:
                 employer = await db.get(Employer, insured_customer.employer_id)
                 insured_snapshot["employer_snapshot"] = (
@@ -679,6 +707,7 @@ class SaleService:
                     coverage_rate=coverage_rate,
                     category_id=product.category_id,
                     covered_category_ids=covered_category_ids,
+                    uncovered_category_ids=uncovered_category_ids,
                 )
                 total_subtotal += float(pricing.subtotal)
                 total_tax += float(pricing.tax_amount)
@@ -764,6 +793,7 @@ class SaleService:
                 coverage_rate=coverage_rate,
                 category_id=product.category_id,
                 covered_category_ids=covered_category_ids,
+                uncovered_category_ids=uncovered_category_ids,
             )
             total_subtotal += float(pricing.subtotal)
             total_tax += float(pricing.tax_amount)
@@ -906,6 +936,7 @@ class SaleService:
         insured_customer = None
         insurance_client = None
         covered_category_ids: Optional[set[int]] = None
+        uncovered_category_ids: Optional[set[int]] = None
         structure_id = data.insurance_structure_id
 
         if insurance_mode and data.customer_id:
@@ -924,8 +955,12 @@ class SaleService:
                 coverage_rate = rules.normalize_rate(
                     insured_customer.coverage_rate or 0
                 )
-                category_ids = list(insured_customer.covered_category_ids or [])
-                covered_category_ids = set(category_ids) if category_ids else None
+                (
+                    covered_category_ids,
+                    uncovered_category_ids,
+                    _,
+                    _,
+                ) = await _insurance_category_filters(db, insured_customer)
             else:
                 insured_customer = None
 
@@ -991,6 +1026,7 @@ class SaleService:
                 coverage_rate=coverage_rate,
                 category_id=product.category_id,
                 covered_category_ids=covered_category_ids,
+                uncovered_category_ids=uncovered_category_ids,
             )
             pricings.append(pricing)
             lines.append(
@@ -1170,6 +1206,7 @@ class SaleService:
                 policy_number_snapshot=sale.policy_number_snapshot,
                 member_number_snapshot=sale.member_number_snapshot,
                 covered_categories_snapshot=sale.covered_categories_snapshot,
+                uncovered_categories_snapshot=sale.uncovered_categories_snapshot,
                 customer_name=sale.customer.name if sale.customer else None,
                 user_name=sale.user.username if sale.user else "",
                 is_pending=sale.is_pending,

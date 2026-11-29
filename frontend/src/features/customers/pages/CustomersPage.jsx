@@ -13,6 +13,7 @@ import {
   Phone,
   Mail,
   MapPin,
+  X,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card.jsx'
 import { Button } from '@/components/ui/button.jsx'
@@ -57,7 +58,7 @@ const EMPTY_FORM = {
   policy_number: '',
   member_number: '',
   coverage_rate: 0,
-  covered_category_ids: [],
+  uncovered_category_ids: [],
 }
 
 const STATUS_LABELS = {
@@ -72,6 +73,19 @@ const statusVariant = (status) => {
   if (status === 'paid') return 'success'
   if (status === 'cancelled' || status === 'refunded') return 'destructive'
   return 'warning'
+}
+
+// Les fiches historiques stockaient les catégories couvertes. Une liste vide
+// signifiait « toutes couvertes » ; on ne peut donc pas en déduire d'exclusion.
+const deriveUncoveredCategoryIds = (customer, categories) => {
+  if (customer?.uncovered_categories_configured) {
+    return (customer.uncovered_category_ids || []).map(Number)
+  }
+  const covered = (customer?.covered_category_ids || []).map(Number)
+  if (covered.length === 0) return []
+  return categories
+    .filter((category) => !covered.includes(Number(category.id)))
+    .map((category) => Number(category.id))
 }
 
 const CustomersPage = () => {
@@ -91,6 +105,14 @@ const CustomersPage = () => {
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
+
+  const selectedUncoveredIds = (formData.uncovered_category_ids || []).map(Number)
+  const availableCategories = categories.filter(
+    (category) => !selectedUncoveredIds.includes(Number(category.id))
+  )
+  const selectedUncoveredCategories = categories.filter((category) =>
+    selectedUncoveredIds.includes(Number(category.id))
+  )
 
   // Détail / historique
   const [expandedId, setExpandedId] = useState(null)
@@ -210,7 +232,7 @@ const CustomersPage = () => {
       policy_number: customer.policy_number || '',
       member_number: customer.member_number || '',
       coverage_rate: customer.coverage_rate || 0,
-      covered_category_ids: customer.covered_category_ids || [],
+      uncovered_category_ids: deriveUncoveredCategoryIds(customer, categories),
     })
     setIsDialogOpen(true)
   }
@@ -242,9 +264,9 @@ const CustomersPage = () => {
         policy_number: formData.is_insured ? (formData.policy_number.trim() || null) : null,
         member_number: formData.is_insured ? (formData.member_number.trim() || null) : null,
         coverage_rate: formData.is_insured ? (Number(formData.coverage_rate) || 0) : 0,
-        // Liste vide = aucune restriction de catégorie (tout est remboursé).
-        covered_category_ids: formData.is_insured
-          ? (formData.covered_category_ids || []).map(Number)
+        // Liste vide = aucune catégorie exclue (tout est remboursé).
+        uncovered_category_ids: formData.is_insured
+          ? (formData.uncovered_category_ids || []).map(Number)
           : [],
       }
 
@@ -398,9 +420,9 @@ const CustomersPage = () => {
                                   {customer.is_insured && (
                                     <p className="text-xs text-gray-500">
                                       {Number(customer.coverage_rate || 0)}% ·{' '}
-                                      {(customer.covered_category_ids || []).length === 0
-                                        ? 'Toutes catégories'
-                                        : `${(customer.covered_category_ids || []).length} catégorie(s)`}
+                                      {deriveUncoveredCategoryIds(customer, categories).length === 0
+                                        ? 'Toutes catégories couvertes'
+                                        : `${deriveUncoveredCategoryIds(customer, categories).length} catégorie(s) non couverte(s)`}
                                     </p>
                                   )}
                                 </div>
@@ -582,34 +604,56 @@ const CustomersPage = () => {
                   <Input placeholder="N° contrat" value={formData.policy_number} onChange={(e) => setFormData((f) => ({ ...f, policy_number: e.target.value }))} />
                   <Input placeholder="N° adhérent" value={formData.member_number} onChange={(e) => setFormData((f) => ({ ...f, member_number: e.target.value }))} />
                   <Input type="number" min="0" max="100" placeholder="Taux de prise en charge %" value={formData.coverage_rate} onChange={(e) => setFormData((f) => ({ ...f, coverage_rate: e.target.value }))} />
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium">Catégories couvertes</p>
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium">Catégories non couvertes</p>
                     <p className="text-xs text-gray-500">
-                      Aucune catégorie cochée = toutes les catégories sont remboursées.
-                      Seules les catégories cochées sont prises en charge à la vente.
+                      Recherchez puis ajoutez les catégories qui ne seront pas remboursées.
+                      Aucune catégorie ajoutée = toutes les catégories sont couvertes.
                     </p>
-                    <div className="grid max-h-40 grid-cols-1 gap-1 overflow-y-auto rounded border p-2 sm:grid-cols-2">
-                      {categories.map((category) => {
-                        const id = Number(category.id)
-                        const checked = (formData.covered_category_ids || []).map(Number).includes(id)
-                        return (
-                          <label key={id} className="flex items-center gap-2 text-sm">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(e) => setFormData((prev) => ({
-                                ...prev,
-                                covered_category_ids: e.target.checked
-                                  ? [...(prev.covered_category_ids || []).map(Number), id]
-                                  : (prev.covered_category_ids || []).map(Number).filter((v) => v !== id),
-                              }))}
-                            />
-                            {category.name}
-                          </label>
-                        )
-                      })}
-                      {categories.length === 0 && (
-                        <span className="text-xs text-gray-500">Aucune catégorie disponible.</span>
+                    <SearchSelect
+                      clientOnly
+                      value=""
+                      onChange={(value) => {
+                        const id = Number(value)
+                        if (!id) return
+                        setFormData((prev) => {
+                          const ids = (prev.uncovered_category_ids || []).map(Number)
+                          return ids.includes(id)
+                            ? prev
+                            : { ...prev, uncovered_category_ids: [...ids, id] }
+                        })
+                      }}
+                      fallbackOptions={availableCategories}
+                      mapOption={(category) => ({ value: category.id, label: category.name })}
+                      entityLabel="Catégorie"
+                      placeholder="Rechercher une catégorie non couverte..."
+                      emptyLabel="Catégorie…"
+                      allowEmpty={false}
+                      disabled={availableCategories.length === 0}
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      {selectedUncoveredCategories.map((category) => (
+                        <Badge key={category.id} variant="warning" className="gap-1">
+                          {category.name}
+                          <button
+                            type="button"
+                            className="rounded-full p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
+                            title="Retirer cette catégorie"
+                            onClick={() => setFormData((prev) => ({
+                              ...prev,
+                              uncovered_category_ids: (prev.uncovered_category_ids || [])
+                                .map(Number)
+                                .filter((id) => id !== Number(category.id)),
+                            }))}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </Badge>
+                      ))}
+                      {selectedUncoveredCategories.length === 0 && (
+                        <span className="text-xs text-gray-500">
+                          Aucune catégorie exclue.
+                        </span>
                       )}
                     </div>
                   </div>

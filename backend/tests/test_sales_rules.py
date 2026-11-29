@@ -226,6 +226,44 @@ def test_empty_category_list_means_no_restriction():
     assert result.insurance_amount == Decimal("5.00")
 
 
+def test_uncovered_categories_are_excluded():
+    covered = rules.price_line(
+        unit_price="10.00",
+        quantity=1,
+        insurance_mode=True,
+        coverage_rate=80,
+        category_id=3,
+        uncovered_category_ids=[9],
+    )
+    assert covered.category_covered is True
+    assert covered.insurance_amount == Decimal("8.00")
+
+    excluded = rules.price_line(
+        unit_price="10.00",
+        quantity=1,
+        insurance_mode=True,
+        coverage_rate=80,
+        category_id=9,
+        uncovered_category_ids=[9],
+    )
+    assert excluded.category_covered is False
+    assert excluded.insurance_amount == Decimal("0.00")
+    assert excluded.patient_amount == excluded.total
+
+
+def test_all_uncovered_categories_stay_excluded():
+    result = rules.price_line(
+        unit_price="10.00",
+        quantity=1,
+        insurance_mode=True,
+        coverage_rate=80,
+        category_id=7,
+        uncovered_category_ids=[1, 7],
+    )
+    assert result.category_covered is False
+    assert result.insurance_amount == Decimal("0.00")
+
+
 def test_prescription_required_only_if_product_requires():
     class P:
         requires_prescription = False

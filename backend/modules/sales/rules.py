@@ -72,14 +72,29 @@ def unit_sale_price(product_price, batch_price=None) -> Decimal:
     return money(as_decimal(product_price))
 
 
-def category_is_covered(category_id, covered_category_ids=None) -> bool:
+def category_is_covered(
+    category_id,
+    covered_category_ids=None,
+    uncovered_category_ids=None,
+) -> bool:
     """Vrai si la catégorie du produit est couverte par l'assuré.
 
     ``covered_category_ids=None`` signifie « pas de filtre de catégorie »
-    (vente normale ou assuré sans restriction explicite). Dès qu'une liste est
-    fournie, une catégorie absente de cette liste — ou un produit sans
-    catégorie — n'est pas remboursée.
+    (vente normale ou assuré sans restriction explicite). Les nouvelles fiches
+    clients utilisent ``uncovered_category_ids`` : seules les catégories
+    exclues sont alors non remboursées, y compris lorsque toutes le sont.
     """
+    if uncovered_category_ids is not None:
+        try:
+            excluded = {int(value) for value in uncovered_category_ids}
+        except (TypeError, ValueError):
+            return False
+        if category_id is None:
+            return not excluded
+        try:
+            return int(category_id) not in excluded
+        except (TypeError, ValueError):
+            return False
     if covered_category_ids is None:
         return True
     if category_id is None:
@@ -145,6 +160,7 @@ def price_line(
     category_covered: Optional[bool] = None,
     category_id=None,
     covered_category_ids=None,
+    uncovered_category_ids=None,
 ) -> LinePricing:
     """Calcule une ligne : sous-total, TVA, total, part assurance et part client.
 
@@ -161,7 +177,9 @@ def price_line(
     covered = (
         bool(category_covered)
         if category_covered is not None
-        else category_is_covered(category_id, covered_category_ids)
+        else category_is_covered(
+            category_id, covered_category_ids, uncovered_category_ids
+        )
     )
     rate = effective_insurance_rate(
         is_reimbursable=is_reimbursable,

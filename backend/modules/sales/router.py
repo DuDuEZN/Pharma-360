@@ -221,6 +221,7 @@ async def get_sale(
         policy_number_snapshot=policy_number_snapshot,
         member_number_snapshot=member_number_snapshot,
         covered_categories_snapshot=sale.covered_categories_snapshot,
+        uncovered_categories_snapshot=sale.uncovered_categories_snapshot,
         prescription_id=sale.prescription.id if sale.prescription else None,
         prescription_number=(
             sale.prescription.prescription_number if sale.prescription else None

@@ -297,6 +297,7 @@ async def startup_event():
                         ("policy_number_snapshot", "VARCHAR(80)"),
                         ("member_number_snapshot", "VARCHAR(80)"),
                         ("covered_categories_snapshot", "TEXT"),
+                        ("uncovered_categories_snapshot", "TEXT"),
                     ):
                         await conn.execute(text(
                             f"ALTER TABLE sales ADD COLUMN IF NOT EXISTS "
@@ -322,6 +323,7 @@ async def startup_event():
                         ("policy_number", "VARCHAR(80)"),
                         ("member_number", "VARCHAR(80)"),
                         ("coverage_rate", "NUMERIC(5, 2) NOT NULL DEFAULT 0"),
+                        ("uncovered_category_ids_csv", "TEXT"),
                     ):
                         await conn.execute(text(
                             f"ALTER TABLE customers ADD COLUMN IF NOT EXISTS "

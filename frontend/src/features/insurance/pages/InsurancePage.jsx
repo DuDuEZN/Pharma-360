@@ -419,7 +419,7 @@ export default function InsurancePage() {
                 </Button>
               </div>
               <Table>
-                <TableHeader><TableRow><TableHead>Client</TableHead><TableHead>Assureur</TableHead><TableHead>Employeur</TableHead><TableHead>Police</TableHead><TableHead>Adhérent</TableHead><TableHead>Taux</TableHead><TableHead>Catégories couvertes</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>Client</TableHead><TableHead>Assureur</TableHead><TableHead>Employeur</TableHead><TableHead>Police</TableHead><TableHead>Adhérent</TableHead><TableHead>Taux</TableHead><TableHead>Catégories non couvertes</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {clients.map((c) => (
                     <TableRow key={c.id}>
@@ -429,7 +429,7 @@ export default function InsurancePage() {
                       <TableCell>{c.policy_number || '-'}</TableCell>
                       <TableCell>{c.member_number || '-'}</TableCell>
                       <TableCell>{Number(c.coverage_rate || 0)}%</TableCell>
-                      <TableCell>{(c.covered_category_names || []).join(', ') || 'Toutes'}</TableCell>
+                      <TableCell>{(c.uncovered_category_names || []).join(', ') || 'Aucune'}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

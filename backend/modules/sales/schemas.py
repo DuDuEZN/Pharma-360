@@ -84,6 +84,7 @@ class SaleBase(BaseModel):
     policy_number_snapshot: Optional[str] = None
     member_number_snapshot: Optional[str] = None
     covered_categories_snapshot: Optional[str] = None
+    uncovered_categories_snapshot: Optional[str] = None
     is_credit: bool = Field(default=False, description="Vente a credit (reserve au gestionnaire)")
 
 

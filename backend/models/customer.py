@@ -84,6 +84,12 @@ class Customer(Base):
     coverage_rate: Mapped[float] = mapped_column(
         Numeric(5, 2), default=0, server_default="0", nullable=False
     )
+    # Catégories exclues du remboursement. NULL = fiche historique utilisant
+    # encore l'ancienne logique « catégories couvertes ». Une chaîne vide
+    # signifie explicitement qu'aucune catégorie n'est exclue.
+    uncovered_category_ids_csv: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -107,6 +113,23 @@ class Customer(Base):
     def covered_category_ids(self) -> list[int]:
         """Identifiants des catégories remboursées pour cet assuré."""
         return [category.id for category in self.covered_categories]
+
+    @property
+    def uncovered_categories_configured(self) -> bool:
+        """Vrai si la fiche utilise la logique des catégories non couvertes."""
+        return self.uncovered_category_ids_csv is not None
+
+    @property
+    def uncovered_category_ids(self) -> list[int]:
+        """Identifiants des catégories exclues du remboursement."""
+        if self.uncovered_category_ids_csv is None:
+            return []
+        values: list[int] = []
+        for part in self.uncovered_category_ids_csv.split(","):
+            text = part.strip()
+            if text.isdigit():
+                values.append(int(text))
+        return values
 
     # Constraints
     __table_args__ = ({"comment": "Pharmacy customers for sales tracking"},)

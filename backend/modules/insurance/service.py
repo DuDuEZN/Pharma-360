@@ -6,6 +6,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ...models.category import Category
 from ...models.customer import Customer
 from ...models.insurance import InsuranceClient, InsuranceStructure
 from ...models.patient import Employer as EmployerModel
@@ -243,6 +244,22 @@ class InsuranceService:
             ).scalars().all()
             employers = {e.id: e for e in erows}
 
+        uncovered_ids = {
+            category_id
+            for row in rows
+            for category_id in row.uncovered_category_ids
+        }
+        uncovered_categories = {}
+        if uncovered_ids:
+            uncovered_categories = {
+                category.id: category
+                for category in (
+                    await db.execute(
+                        select(Category).where(Category.id.in_(uncovered_ids))
+                    )
+                ).scalars().all()
+            }
+
         result = []
         for row in rows:
             resp = InsuredCustomerResponse.model_validate(row)
@@ -258,6 +275,15 @@ class InsuranceService:
             resp.covered_category_names = [
                 category.name for category in row.covered_categories
             ]
+            resp.uncovered_category_ids = row.uncovered_category_ids
+            resp.uncovered_category_names = [
+                uncovered_categories[category_id].name
+                for category_id in row.uncovered_category_ids
+                if category_id in uncovered_categories
+            ]
+            resp.uncovered_categories_configured = (
+                row.uncovered_categories_configured
+            )
             result.append(resp)
         return result
 

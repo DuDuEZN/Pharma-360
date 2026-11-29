@@ -22,6 +22,40 @@ from .schemas import (
 )
 
 
+def _category_csv(ids: set[int] | list[int]) -> str:
+    """Sérialise des identifiants de catégories de façon déterministe."""
+    return ",".join(str(value) for value in sorted({int(value) for value in ids}))
+
+
+async def _apply_insurance_categories(
+    db: AsyncSession,
+    customer: Customer,
+    *,
+    uncovered_ids: list[int] | None = None,
+    covered_ids: list[int] | None = None,
+) -> None:
+    """Enregistre les exclusions et maintient la relation couverte compatible.
+
+    Les nouvelles fiches fournissent ``uncovered_ids``. Les appels historiques
+    fournissant ``covered_ids`` sont convertis en complément, tout en gardant
+    la convention « liste vide = toutes les catégories couvertes ».
+    """
+    all_ids = set((await db.execute(select(Category.id))).scalars().all())
+    if uncovered_ids is not None:
+        excluded = {int(value) for value in uncovered_ids} & all_ids
+        allowed = all_ids - excluded
+    else:
+        allowed = {int(value) for value in (covered_ids or [])} & all_ids
+        excluded = set() if not allowed else all_ids - allowed
+        # Une liste couverte vide historique signifiait « aucune restriction ».
+        allowed = all_ids if not (covered_ids or []) else allowed
+
+    customer.uncovered_category_ids_csv = _category_csv(excluded)
+    customer.covered_categories = (
+        await db.execute(select(Category).where(Category.id.in_(allowed)))
+    ).scalars().all()
+
+
 class CustomerService:
     """Service class for customer operations"""
 
@@ -47,11 +81,15 @@ class CustomerService:
             member_number=customer_data.member_number,
             coverage_rate=customer_data.coverage_rate or 0,
         )
-        if customer_data.is_insured and customer_data.covered_category_ids:
-            ids = set(customer_data.covered_category_ids)
-            new_customer.covered_categories = (
-                await db.execute(select(Category).where(Category.id.in_(ids)))
-            ).scalars().all()
+        if customer_data.is_insured:
+            if "uncovered_category_ids" in customer_data.model_fields_set:
+                await _apply_insurance_categories(
+                    db, new_customer, uncovered_ids=customer_data.uncovered_category_ids
+                )
+            elif "covered_category_ids" in customer_data.model_fields_set:
+                await _apply_insurance_categories(
+                    db, new_customer, covered_ids=customer_data.covered_category_ids
+                )
 
         db.add(new_customer)
         await db.flush()
@@ -146,13 +184,17 @@ class CustomerService:
             customer.member_number = customer_data.member_number
         if customer_data.coverage_rate is not None:
             customer.coverage_rate = customer_data.coverage_rate
-        if customer_data.covered_category_ids is not None:
-            ids = set(customer_data.covered_category_ids)
-            customer.covered_categories = (
-                await db.execute(select(Category).where(Category.id.in_(ids)))
-            ).scalars().all()
+        if customer_data.uncovered_category_ids is not None:
+            await _apply_insurance_categories(
+                db, customer, uncovered_ids=customer_data.uncovered_category_ids
+            )
+        elif customer_data.covered_category_ids is not None:
+            await _apply_insurance_categories(
+                db, customer, covered_ids=customer_data.covered_category_ids
+            )
         if customer_data.is_insured is False:
             customer.covered_categories = []
+            customer.uncovered_category_ids_csv = None
 
         customer.updated_at = func.now()
         await db.flush()

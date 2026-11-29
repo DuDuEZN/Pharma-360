@@ -123,6 +123,7 @@ class Sale(Base):
     policy_number_snapshot: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     member_number_snapshot: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     covered_categories_snapshot: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    uncovered_categories_snapshot: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     has_preorder: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False
     )

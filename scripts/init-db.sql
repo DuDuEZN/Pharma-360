@@ -676,6 +676,7 @@ ALTER TABLE sales ADD COLUMN IF NOT EXISTS employer_snapshot VARCHAR(150);
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS policy_number_snapshot VARCHAR(80);
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS member_number_snapshot VARCHAR(80);
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS covered_categories_snapshot TEXT;
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS uncovered_categories_snapshot TEXT;
 
 CREATE TABLE IF NOT EXISTS prescriptions (
     id SERIAL PRIMARY KEY,
@@ -774,6 +775,7 @@ ALTER TABLE customers ADD COLUMN IF NOT EXISTS employer_id INTEGER REFERENCES em
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS policy_number VARCHAR(80);
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS member_number VARCHAR(80);
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS coverage_rate NUMERIC(5, 2) NOT NULL DEFAULT 0;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS uncovered_category_ids_csv TEXT;
 
 -- Patient identifié et traces de correction sur les ordonnances.
 ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS patient_id INTEGER REFERENCES patients(id) ON DELETE SET NULL;
