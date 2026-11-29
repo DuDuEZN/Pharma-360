@@ -46,6 +46,20 @@ def normalize_rate(rate) -> Decimal:
     return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def unit_sale_price(product_price, batch_price=None) -> Decimal:
+    """Prix unitaire de vente d'un produit, stocké ou précommandé.
+
+    Une précommande se facture au même prix que le produit vendu depuis le
+    stock : le prix du lot est prioritaire lorsqu'il est renseigné, sinon on
+    retombe sur le prix catalogue du produit. Un lot à 0 (non renseigné) ne
+    doit jamais faire descendre le prix de la ligne à zéro.
+    """
+    candidate = as_decimal(batch_price)
+    if candidate > ZERO:
+        return money(candidate)
+    return money(as_decimal(product_price))
+
+
 def category_is_covered(category_id, covered_category_ids=None) -> bool:
     """Vrai si la catégorie du produit est couverte par l'assuré.
 

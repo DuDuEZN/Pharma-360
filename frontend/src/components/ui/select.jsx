@@ -60,14 +60,16 @@ const SelectItem = React.forwardRef(({ className, children, ...props }, ref) => 
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      'relative flex w-full cursor-pointer select-none items-center rounded-lg py-2 pl-8 pr-2 text-sm outline-none transition-colors focus:bg-black/[0.05] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 dark:focus:bg-white/10',
+      'relative flex w-full cursor-pointer select-none items-center rounded-lg py-2 pl-8 pr-2 text-sm outline-none transition-colors focus:bg-black/[0.05] data-[highlighted]:bg-primary-50 data-[highlighted]:text-primary-700 data-[state=checked]:font-medium data-[disabled]:pointer-events-none data-[disabled]:opacity-50 dark:focus:bg-white/10 dark:data-[highlighted]:bg-white/10 dark:data-[highlighted]:text-white',
       className
     )}
     {...props}
   >
-    <span className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
+    {/* Puce de sélection : cerceau vide puis pastille primaire cochée.
+        Couleurs explicites en mode clair et en mode nuit (charte Pharma-360). */}
+    <span className="absolute left-2 flex h-4 w-4 items-center justify-center rounded-full border border-black/10 bg-white text-primary-600 shadow-sm dark:border-white/20 dark:bg-white/10 dark:text-primary-300">
       <SelectPrimitive.ItemIndicator>
-        <Check className="h-4 w-4" />
+        <Check className="h-3 w-3" strokeWidth={3} />
       </SelectPrimitive.ItemIndicator>
     </span>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
@@ -76,7 +78,7 @@ const SelectItem = React.forwardRef(({ className, children, ...props }, ref) => 
 SelectItem.displayName = 'SelectItem'
 
 const SelectSeparator = React.forwardRef(({ className, ...props }, ref) => (
-  <SelectPrimitive.Separator ref={ref} className={cn('-mx-1 my-1 h-px bg-gray-200', className)} {...props} />
+  <SelectPrimitive.Separator ref={ref} className={cn('-mx-1 my-1 h-px bg-black/[0.06] dark:bg-white/10', className)} {...props} />
 ))
 SelectSeparator.displayName = 'SelectSeparator'
 

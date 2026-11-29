@@ -128,6 +128,15 @@
     @apply block w-full px-3.5 py-2.5 text-sm rounded-xl border border-white/40 bg-white/60 shadow-apple-sm placeholder:text-secondary-400 transition-all duration-200 ease-apple focus:outline-none focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 disabled:bg-secondary-50 disabled:text-secondary-500 disabled:cursor-not-allowed dark:border-white/10 dark:bg-white/5 dark:text-white dark:placeholder:text-secondary-500;
   }
 
+  /* Listes déroulantes natives restantes : même charte que le composant Select. */
+  .p360-native-select {
+    @apply rounded-xl border border-black/10 bg-white/80 px-2.5 py-1.5 text-sm text-secondary-900 shadow-apple-sm outline-none transition-colors focus:border-primary-500 focus:ring-4 focus:ring-primary-500/15 dark:border-white/15 dark:bg-white/5 dark:text-white;
+  }
+
+  .p360-native-select option {
+    @apply bg-white text-secondary-900 dark:bg-[#1c1c1e] dark:text-white;
+  }
+
   .card {
     @apply bg-white/55 backdrop-blur-2xl rounded-2xl border border-white/60 shadow-apple p-6 dark:bg-white/[0.06] dark:border-white/10;
   }

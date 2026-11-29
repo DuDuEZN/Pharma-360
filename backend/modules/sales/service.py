@@ -76,6 +76,33 @@ class SaleService:
     """Service for handling sale operations"""
 
     @staticmethod
+    async def _preorder_unit_price(
+        db: AsyncSession, product: Product, batch_id: Optional[int] = None
+    ) -> float:
+        """Prix d'une précommande, aligné sur le prix de vente en stock.
+
+        Le lot fourni par la caisse est prioritaire ; à défaut, on reprend le
+        dernier lot connu du produit, puis son prix catalogue. Le prix envoyé
+        par le client n'est jamais utilisé comme source de vérité.
+        """
+        batch = None
+        if batch_id:
+            candidate = await db.get(Batch, batch_id)
+            if candidate is not None and candidate.product_id == product.id:
+                batch = candidate
+        if batch is None:
+            batch = (
+                await db.execute(
+                    select(Batch)
+                    .where(Batch.product_id == product.id)
+                    .order_by(Batch.created_at.desc(), Batch.id.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+        batch_price = batch.selling_price if batch is not None else None
+        return float(rules.unit_sale_price(product.price, batch_price))
+
+    @staticmethod
     async def create_sale(
         sale_data: SaleCreate, db: AsyncSession, current_user: User
     ) -> SaleValidationResponse:
@@ -297,6 +324,10 @@ class SaleService:
                         "sale_unit": "box",
                         "units_per_box": 1,
                         "is_preorder": True,
+                        # Tarif identique à une vente depuis le stock.
+                        "unit_price": await SaleService._preorder_unit_price(
+                            db, product, item.batch_id
+                        ),
                     }
                 )
                 has_preorder = True
@@ -375,6 +406,9 @@ class SaleService:
                             "sale_unit": "box",
                             "units_per_box": 1,
                             "is_preorder": True,
+                            "unit_price": await SaleService._preorder_unit_price(
+                                db, product, item.batch_id
+                            ),
                         }
                     )
                     has_preorder = True
@@ -719,7 +753,13 @@ class SaleService:
                 continue
 
             # Vente à la boîte, ou ligne de précommande (batch = None).
-            unit_price = float(item.unit_price)
+            # Pour une précommande, le tarif est imposé par le produit (et non
+            # par le panier) afin d'égaler le prix pratiqué en stock.
+            unit_price = (
+                float(validated_item["unit_price"])
+                if "unit_price" in validated_item
+                else float(item.unit_price)
+            )
             pricing = rules.price_line(
                 unit_price=unit_price,
                 quantity=item.quantity,
@@ -926,11 +966,16 @@ class SaleService:
             if product is None:
                 continue
             sale_unit = "bulk" if (item.sale_unit or "box") == "bulk" else "box"
-            unit_price = (
-                float(product.bulk_unit_price)
-                if sale_unit == "bulk"
-                else float(item.unit_price)
-            )
+            if sale_unit == "bulk":
+                unit_price = float(product.bulk_unit_price)
+            elif getattr(item, "is_preorder", False):
+                # Même règle que la validation : une précommande est tarifée
+                # au prix de vente du produit en stock.
+                unit_price = await SaleService._preorder_unit_price(
+                    db, product, getattr(item, "batch_id", None)
+                )
+            else:
+                unit_price = float(item.unit_price)
             category_name = None
             if product.category_id:
                 if product.category_id not in category_names:

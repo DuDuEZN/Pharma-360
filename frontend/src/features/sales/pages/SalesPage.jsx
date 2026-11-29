@@ -432,8 +432,15 @@ function SalesPage() {
       if (bulkPrice > 0) return bulkPrice
       return Number(product?.price || 0) / getUnitsPerBox(product)
     }
-    const batchPrice = batch?.selling_price
-    if (batchPrice !== undefined && batchPrice !== null) return Number(batchPrice)
+    // Sans lot sélectionné (précommande), on reprend le prix du dernier lot
+    // connu du produit : c'est celui appliqué quand il est en stock.
+    const pricedBatch = batch || (Array.isArray(product?.batches)
+      ? product.batches
+          .filter((b) => Number(b.selling_price) > 0)
+          .sort((a, b) => Number(b.id || 0) - Number(a.id || 0))[0]
+      : null)
+    const batchPrice = Number(pricedBatch?.selling_price ?? 0)
+    if (batchPrice > 0) return batchPrice
     return Number(product?.price || 0)
   }
 
@@ -471,19 +478,22 @@ function SalesPage() {
     const maxQuantity = selectedBatch
       ? getMaxQuantity(selectedProduct, selectedBatch, saleUnit)
       : 0
+    // Prix de vente du produit en stock : la ligne précommandée utilise
+    // exactement le même tarif que la ligne disponible immédiatement.
+    const stockUnitPrice = getSaleUnitPrice(selectedProduct, selectedBatch, saleUnit)
 
     if (asPreorder) {
       // Deux lignes : disponible en stock immédiat + manquant à précommander.
       if (quantity > maxQuantity && maxQuantity > 0) {
         addItem(selectedProduct, selectedBatch, maxQuantity, saleUnit, false)
-        addItem(selectedProduct, null, quantity - maxQuantity, saleUnit, true)
+        addItem(selectedProduct, null, quantity - maxQuantity, saleUnit, true, stockUnitPrice)
         addToast({
           type: 'warning',
           title: 'Précommande ajoutée',
           message: `${maxQuantity} en stock · ${quantity - maxQuantity} à précommander`,
         })
       } else {
-        addItem(selectedProduct, null, quantity, saleUnit, true)
+        addItem(selectedProduct, null, quantity, saleUnit, true, stockUnitPrice)
         addToast({
           type: 'info',
           title: 'Précommande ajoutée',
@@ -496,7 +506,7 @@ function SalesPage() {
         if (available > 0) {
           addItem(selectedProduct, selectedBatch, available, saleUnit, false)
         }
-        addItem(selectedProduct, null, quantity - available, saleUnit, true)
+        addItem(selectedProduct, null, quantity - available, saleUnit, true, stockUnitPrice)
         addToast({
           type: 'warning',
           title: 'Précommande automatique',
@@ -881,15 +891,14 @@ function SalesPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <select
-                className="h-10 w-full rounded-xl border border-black/10 bg-white/70 px-3 text-sm dark:border-white/15 dark:bg-white/5 dark:text-white"
-                value={saleType}
-                onChange={(e) => setSaleType(e.target.value)}
-              >
-                <option value="simple">Vente simple</option>
-                <option value="ordonnance">Vente sous ordonnance</option>
-                <option value="assurance">Vente sous assurance</option>
-              </select>
+              <Select value={saleType} onValueChange={setSaleType}>
+                <SelectTrigger><SelectValue placeholder="Type de vente" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="simple">Vente simple</SelectItem>
+                  <SelectItem value="ordonnance">Vente sous ordonnance</SelectItem>
+                  <SelectItem value="assurance">Vente sous assurance</SelectItem>
+                </SelectContent>
+              </Select>
               {saleType !== 'simple' && (
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -1015,21 +1024,23 @@ function SalesPage() {
                       Créer / modifier un client
                     </a>
                   </div>
-                  <select
-                    className="h-10 w-full rounded-xl border border-black/10 bg-white/70 px-3 text-sm dark:border-white/15 dark:bg-white/5 dark:text-white"
-                    value={selectedInsured?.id || ''}
-                    onChange={(e) => {
-                      const found = insuredClients.find((c) => String(c.id) === e.target.value)
+                  <Select
+                    value={selectedInsured ? String(selectedInsured.id) : 'none'}
+                    onValueChange={(value) => {
+                      const found = insuredClients.find((c) => String(c.id) === value)
                       setSelectedInsured(found || null)
                     }}
                   >
-                    <option value="">Sélectionner un client assuré…</option>
-                    {insuredClients.map((client) => (
-                      <option key={client.id} value={client.id}>
-                        {client.name} — {client.structure_name || 'assureur'} ({client.coverage_rate}%)
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger><SelectValue placeholder="Sélectionner un client assuré…" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Sélectionner un client assuré…</SelectItem>
+                      {insuredClients.map((client) => (
+                        <SelectItem key={client.id} value={String(client.id)}>
+                          {client.name} — {client.structure_name || 'assureur'} ({client.coverage_rate}%)
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   {selectedInsured && (
                     <div className="rounded-xl border border-black/[0.08] p-3 text-xs text-secondary-500">
                       Assureur : {selectedInsured.structure_name || '-'} · Employeur : {selectedInsured.employer_name || '-'} · Police : {selectedInsured.policy_number || '-'} · Adhérent : {selectedInsured.member_number || '-'} · Taux : {selectedInsured.coverage_rate}%

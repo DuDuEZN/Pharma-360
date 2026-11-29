@@ -6,6 +6,12 @@ const CartContext = createContext();
 // En vrac, le prix dédié au vrac prime ; sinon on divise le prix de la boîte
 // par le nombre d'unités qu'elle contient.
 export const getItemUnitPrice = (item) => {
+  // Une précommande reprend le prix de vente du produit en stock, figé lors
+  // de l'ajout au panier (aucun lot n'est attaché à la ligne).
+  if (item?.unitPrice !== undefined && item?.unitPrice !== null) {
+    const fixedPrice = Number(item.unitPrice);
+    if (Number.isFinite(fixedPrice) && fixedPrice >= 0) return fixedPrice;
+  }
   if (item?.saleUnit === 'bulk') {
     const bulkPrice = Number(item?.product?.bulk_price ?? 0);
     if (bulkPrice > 0) return bulkPrice;
@@ -36,7 +42,7 @@ export const CartProvider = ({ children }) => {
   const [items, setItems] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
 
-  const addItem = useCallback((product, batch, quantity = 1, saleUnit = 'box', isPreorder = false) => {
+  const addItem = useCallback((product, batch, quantity = 1, saleUnit = 'box', isPreorder = false, unitPrice = null) => {
     if (!product?.id) return;
 
     const unit = saleUnit === 'bulk' ? 'bulk' : 'box';
@@ -62,7 +68,16 @@ export const CartProvider = ({ children }) => {
         return updatedItems;
       }
 
-      return [...prevItems, { product, batch: isPreorder ? null : batch, quantity, saleUnit: unit, isPreorder: Boolean(isPreorder), addedAt: new Date() }];
+      return [...prevItems, {
+        product,
+        batch: isPreorder ? null : batch,
+        quantity,
+        saleUnit: unit,
+        isPreorder: Boolean(isPreorder),
+        // Prix figé pour les précommandes (identique au prix du produit vendu en stock).
+        unitPrice: isPreorder && unitPrice !== null ? Number(unitPrice) : undefined,
+        addedAt: new Date(),
+      }];
     });
   }, []);
 

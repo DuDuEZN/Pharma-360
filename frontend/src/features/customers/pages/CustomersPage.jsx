@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label.jsx'
 import { Badge } from '@/components/ui/badge.jsx'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table.jsx'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog.jsx'
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select.jsx'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/common/Toast'
 import { useAuth } from '@/hooks/useAuth'
@@ -557,14 +558,26 @@ const CustomersPage = () => {
               </div>
               {formData.is_insured && (
                 <div className="space-y-2 border rounded p-3">
-                  <select className="w-full border rounded p-2 text-sm" value={formData.insurance_structure_id} onChange={(e) => setFormData((f) => ({ ...f, insurance_structure_id: e.target.value }))}>
-                    <option value="">Assureur (structure)…</option>
-                    {insuranceStructures.map((st) => <option key={st.id} value={st.id}>{st.name}</option>)}
-                  </select>
-                  <select className="w-full border rounded p-2 text-sm" value={formData.employer_id} onChange={(e) => setFormData((f) => ({ ...f, employer_id: e.target.value }))}>
-                    <option value="">Employeur…</option>
-                    {employers.map((em) => <option key={em.id} value={em.id}>{em.name}</option>)}
-                  </select>
+                  <Select
+                    value={formData.insurance_structure_id ? String(formData.insurance_structure_id) : 'none'}
+                    onValueChange={(value) => setFormData((f) => ({ ...f, insurance_structure_id: value === 'none' ? '' : value }))}
+                  >
+                    <SelectTrigger><SelectValue placeholder="Assureur (structure)…" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Assureur (structure)…</SelectItem>
+                      {insuranceStructures.map((st) => <SelectItem key={st.id} value={String(st.id)}>{st.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value={formData.employer_id ? String(formData.employer_id) : 'none'}
+                    onValueChange={(value) => setFormData((f) => ({ ...f, employer_id: value === 'none' ? '' : value }))}
+                  >
+                    <SelectTrigger><SelectValue placeholder="Employeur…" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Employeur…</SelectItem>
+                      {employers.map((em) => <SelectItem key={em.id} value={String(em.id)}>{em.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
                   <Input placeholder="N° contrat" value={formData.policy_number} onChange={(e) => setFormData((f) => ({ ...f, policy_number: e.target.value }))} />
                   <Input placeholder="N° adhérent" value={formData.member_number} onChange={(e) => setFormData((f) => ({ ...f, member_number: e.target.value }))} />
                   <Input type="number" min="0" max="100" placeholder="Taux de prise en charge %" value={formData.coverage_rate} onChange={(e) => setFormData((f) => ({ ...f, coverage_rate: e.target.value }))} />

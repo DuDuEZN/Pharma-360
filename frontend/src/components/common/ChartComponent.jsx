@@ -1,5 +1,6 @@
 import React from 'react';
 import { Bar, Line, Pie, Doughnut, PolarArea } from 'react-chartjs-2';
+import { useTheme } from '@/providers/ThemeProvider';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend, ArcElement, PointElement, LineElement, RadialLinearScale } from 'chart.js';
 
 // Register all ChartJS components
@@ -31,6 +32,12 @@ const ChartComponent = ({
   className = '',
   ...props
 }) => {
+  const { isDark } = useTheme();
+  // Chart.js dessine dans un canvas : les couleurs doivent être fournies
+  // explicitement, y compris lorsque le mode nuit est activé.
+  const textColor = isDark ? '#f1f5f9' : '#1e293b';
+  const gridColor = isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.05)';
+
   // Default options for all chart types
   const defaultOptions = {
     responsive: true,
@@ -92,6 +99,23 @@ const ChartComponent = ({
       ...options.scales,
     },
   };
+
+  // Applique le thème même quand l'appelant personnalise legend/scales.
+  mergedOptions.plugins.legend = {
+    ...mergedOptions.plugins.legend,
+    labels: { ...(mergedOptions.plugins.legend?.labels || {}), color: textColor },
+  };
+  mergedOptions.plugins.title = {
+    ...(mergedOptions.plugins.title || {}),
+    color: textColor,
+  };
+  for (const axis of ['x', 'y']) {
+    mergedOptions.scales[axis] = {
+      ...(mergedOptions.scales[axis] || {}),
+      grid: { ...(mergedOptions.scales[axis]?.grid || {}), color: gridColor },
+      ticks: { ...(mergedOptions.scales[axis]?.ticks || {}), color: textColor },
+    };
+  }
 
   // Render the appropriate chart type
   const renderChart = () => {

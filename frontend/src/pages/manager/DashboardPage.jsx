@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { Badge } from '@/components/ui/badge.jsx';
 import { Separator } from '@/components/ui/Separator';
 import apiClient from '@/lib/api';
+import { useTheme } from '@/providers/ThemeProvider';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 
 // Register ChartJS components
@@ -40,6 +41,16 @@ const chartColors = {
 };
 
 const DashboardPage = () => {
+  const { isDark } = useTheme();
+
+  // Chart.js dessine ses légendes sur un canvas : les classes Tailwind ne
+  // s'appliquent pas, il faut donc fournir les couleurs du thème courant.
+  const chartPalette = {
+    ...chartColors,
+    text: isDark ? '#f1f5f9' : chartColors.text,
+    grid: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.05)',
+  };
+
   const [stats, setStats] = useState({
     totalSales: 0,
     totalRevenue: 0,
@@ -267,10 +278,13 @@ const DashboardPage = () => {
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
+      title: {
+        color: chartPalette.text
+      },
       legend: {
         position: 'bottom',
         labels: {
-          color: chartColors.text,
+          color: chartPalette.text,
           padding: 15,
           font: {
             size: 12
@@ -309,7 +323,7 @@ const DashboardPage = () => {
           display: false
         },
         ticks: {
-          color: chartColors.text,
+          color: chartPalette.text,
           font: {
             size: 11
           }
@@ -317,10 +331,10 @@ const DashboardPage = () => {
       },
       y: {
         grid: {
-          color: 'rgba(0, 0, 0, 0.05)'
+          color: chartPalette.grid
         },
         ticks: {
-          color: chartColors.text,
+          color: chartPalette.text,
           font: {
             size: 11
           },
@@ -336,10 +350,13 @@ const DashboardPage = () => {
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
+      title: {
+        color: chartPalette.text
+      },
       legend: {
         position: 'right',
         labels: {
-          color: chartColors.text,
+          color: chartPalette.text,
           padding: 15,
           font: {
             size: 11

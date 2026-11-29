@@ -5,6 +5,17 @@ from decimal import Decimal
 from backend.modules.sales import rules
 
 
+def test_preorder_uses_stock_selling_price():
+    """Une précommande est facturée au prix du lot vendu en stock."""
+    assert rules.unit_sale_price("12.50", "14.00") == Decimal("14.00")
+
+
+def test_preorder_falls_back_to_catalog_price():
+    """Sans lot renseigné (ou lot à 0), on reprend le prix catalogue."""
+    assert rules.unit_sale_price("12.50", None) == Decimal("12.50")
+    assert rules.unit_sale_price("12.50", 0) == Decimal("12.50")
+
+
 def test_price_line_no_insurance():
     result = rules.price_line(
         unit_price="10.00", quantity=2, tax_rate=18, apply_tax=True

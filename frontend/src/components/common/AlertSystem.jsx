@@ -145,7 +145,7 @@ function AlertSystem({ onAlertClick, showStats = true, showFilters = true }) {
               <select
                 value={activeTypeFilter}
                 onChange={(e) => setActiveTypeFilter(e.target.value)}
-                className="text-sm border border-gray-300 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="p360-native-select"
               >
                 <option value="all">Tous types</option>
                 <option value="stock">Stock</option>
@@ -156,7 +156,7 @@ function AlertSystem({ onAlertClick, showStats = true, showFilters = true }) {
               <select
                 value={activeFilter}
                 onChange={(e) => setActiveFilter(e.target.value)}
-                className="text-sm border border-gray-300 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="p360-native-select"
               >
                 <option value="all">Tous niveaux</option>
                 <option value="danger">Critique</option>
