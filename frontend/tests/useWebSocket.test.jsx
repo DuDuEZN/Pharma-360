@@ -1,6 +1,7 @@
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, act } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 
 // --- Mocks : authentification et toasts (le hook ne dépend que de ces deux contextes) ---
 let authValue = { token: 'tok-1', user: { id: 1, role: 'admin' } }
@@ -42,7 +43,13 @@ function Probe() {
   return null
 }
 const mount = (role = 'cashier') =>
-  render(<WebSocketProvider role={role}><Probe /></WebSocketProvider>)
+  render(
+    <MemoryRouter initialEntries={['/cashier']}>
+      <WebSocketProvider role={role}>
+        <Probe />
+      </WebSocketProvider>
+    </MemoryRouter>
+  )
 
 describe('WebSocketProvider', () => {
   beforeEach(() => {
@@ -62,8 +69,16 @@ describe('WebSocketProvider', () => {
     expect(sockets).toHaveLength(1)
 
     act(() => sockets[0].open())          // déclenche setState + toast + rendu
-    rerender(<WebSocketProvider role="cashier"><Probe /></WebSocketProvider>)
-    rerender(<WebSocketProvider role="cashier"><Probe /></WebSocketProvider>)
+    rerender(
+      <MemoryRouter initialEntries={['/cashier']}>
+        <WebSocketProvider role="cashier"><Probe /></WebSocketProvider>
+      </MemoryRouter>
+    )
+    rerender(
+      <MemoryRouter initialEntries={['/cashier']}>
+        <WebSocketProvider role="cashier"><Probe /></WebSocketProvider>
+      </MemoryRouter>
+    )
 
     expect(sockets).toHaveLength(1)
     expect(sockets[0].closedWith).toBeUndefined()

@@ -159,6 +159,40 @@ Pharma-360/
 - Configuration des catégories et fournisseurs
 - Sauvegardes automatiques de la base de données
 
+### 5. Facturation normalisée e-MECeF / SyGMEF (DGI Bénin)
+
+L’intégration e-MECeF est configurable dans **Paramètres → e-MECeF** (admin) :
+
+- environnement `test` (`developper.impots.bj/sygmef-emcf`) ou `production` (`sygmef.impots.bj/emcf`) ;
+- jeton API fourni par la DGI (stocké côté serveur, masqué dans les réponses API) ;
+- IFU, NIM, opérateur, groupe de taxe, type de facture et groupe AIB ;
+- bouton **Tester la connexion DGI** pour valider le jeton et consulter les référentiels.
+
+Pour un déploiement, les variables `EMECEF_API_TOKEN` et `EMECEF_BASE_URL` permettent de surcharger
+le jeton et l’URL sans les exposer dans l’interface.
+
+À chaque encaissement, le backend soumet la vente (`POST /api/invoice`) puis confirme la facture
+(`PUT /api/invoice/{uid}/confirm`). Le **code MECeF/DGI**, le **NIM**, les **compteurs** et la
+**chaîne QR officielle** sont exclusivement ceux retournés par la DGI ; Pharma 360 ne génère aucun
+identifiant fiscal ni QR code localement. Le ticket 80 mm imprimé intègre ces éléments et le QR code.
+
+En cas de coupure réseau, les ventes déjà préparées dans la file caisse restent consultables depuis
+un cache local. Le caissier peut les encaisser hors ligne : le ticket 80 mm est imprimé
+immédiatement mais il est explicitement marqué **provisoire** (ni code MECeF/DGI ni QR fiscal).
+L’encaissement et la certification sont conservés dans deux files locales idempotentes, puis
+rejoués au retour en ligne dans l’ordre : réconciliation du paiement, puis certification DGI.
+Le panneau « Tickets fiscaux e-MECeF » de la caisse permet de réimprimer le ticket provisoire ou le
+ticket certifié. La certification officielle ne peut être obtenue qu’avec une connexion à la
+plateforme DGI ; la création d’une vente entièrement nouvelle sans serveur n’est pas couverte.
+
+Endpoints associés :
+
+- `GET/PUT /api/v1/emecef/config` — configuration (admin, jeton masqué) ;
+- `POST /api/v1/emecef/test` — test de connexion et référentiels DGI ;
+- `POST /api/v1/emecef/sales/{id}/issue` — émission/confirmation idempotente d’une vente payée ;
+- `GET /api/v1/emecef/sales/{id}/invoice` — relecture pour réimpression du ticket certifié ;
+- `POST /api/v1/sales/reconcile-payment` — réconciliation idempotente d’un encaissement hors ligne.
+
 ## 📊 Endpoints API Principaux
 
 ### Authentification

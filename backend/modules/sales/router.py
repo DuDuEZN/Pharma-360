@@ -4,22 +4,27 @@ FastAPI endpoints for sale management with FEFO batch selection
 """
 
 import os
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Annotated, Optional
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.config import settings
 from ...core.database import get_db
 from ...core.logging import get_logger
 from ...core.security import RBACUtils, get_current_user, get_current_user_with_role
+from ...models.offline_sale import OfflineSalePayment
 from ...models.patient import Employer
 from ...models.sale import Sale
 from ...models.user import User
 from .schemas import (
+    OfflinePaymentReconcileRequest,
+    OfflinePaymentReconcileResponse,
     QueueItem,
     QuoteResponse,
     SaleCreate,
@@ -340,6 +345,106 @@ async def upload_prescription_scan(
         destination.write(content)
 
     return {"path": f"/uploads/prescriptions/{filename}", "filename": filename}
+
+
+@router.post(
+    "/reconcile-payment",
+    response_model=OfflinePaymentReconcileResponse,
+    summary="Réconcilier un encaissement validé hors ligne",
+    description=(
+        "Rejoue un paiement local avec une référence idempotente. "
+        "Un rejeu renvoie le résultat initial sans réencaisser la vente."
+    ),
+)
+async def reconcile_offline_payment(
+    payload: OfflinePaymentReconcileRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> OfflinePaymentReconcileResponse:
+    """Valide côté serveur un encaissement effectué sans réseau."""
+    if not RBACUtils.has_permission(current_user.role, "cashier"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only cashier or admin users can reconcile offline payments",
+        )
+
+    local_reference = payload.local_reference.strip()
+    existing_query = select(OfflineSalePayment).where(
+        OfflineSalePayment.local_reference == local_reference
+    )
+
+    existing = (await db.execute(existing_query)).scalar_one_or_none()
+    if existing:
+        saved = existing.response_dict()
+        return OfflinePaymentReconcileResponse(
+            success=bool(saved.get("success", True)),
+            already_reconciled=True,
+            local_reference=local_reference,
+            sale_id=existing.sale_id,
+            sale_number=saved.get("sale_number"),
+            payment_date=saved.get("payment_date"),
+            cash_session_id=saved.get("cash_session_id"),
+            error=saved.get("error"),
+        )
+
+    payment = await SaleService.validate_payment(
+        sale_id=payload.sale_id,
+        payment_method=payload.payment_method,
+        payment_reference=local_reference,
+        db=db,
+        current_user=current_user,
+    )
+
+    if not payment.success:
+        return OfflinePaymentReconcileResponse(
+            success=False,
+            already_reconciled=False,
+            local_reference=local_reference,
+            sale_id=payload.sale_id,
+            error=payment.error,
+        )
+
+    record = OfflineSalePayment(
+        local_reference=local_reference,
+        sale_id=payload.sale_id,
+        payment_method=payload.payment_method,
+        status="reconciled",
+        local_payload=OfflineSalePayment.dumps(payload.model_dump(mode="json")),
+        response_payload=OfflineSalePayment.dumps(payment.model_dump(mode="json")),
+        reconciled_at=datetime.now(timezone.utc),
+    )
+    db.add(record)
+
+    try:
+        await db.flush()
+    except IntegrityError:
+        # Concurrence : une autre requête a gagné avec la même référence.
+        await db.rollback()
+        existing = (await db.execute(existing_query)).scalar_one_or_none()
+        if existing:
+            saved = existing.response_dict()
+            return OfflinePaymentReconcileResponse(
+                success=bool(saved.get("success", True)),
+                already_reconciled=True,
+                local_reference=local_reference,
+                sale_id=existing.sale_id,
+                sale_number=saved.get("sale_number"),
+                payment_date=saved.get("payment_date"),
+                cash_session_id=saved.get("cash_session_id"),
+                error=saved.get("error"),
+            )
+        raise
+
+    return OfflinePaymentReconcileResponse(
+        success=True,
+        already_reconciled=False,
+        local_reference=local_reference,
+        sale_id=payment.sale_id,
+        sale_number=payment.sale_number,
+        payment_date=payment.payment_date,
+        cash_session_id=payment.cash_session_id,
+        error=None,
+    )
 
 
 @router.post(

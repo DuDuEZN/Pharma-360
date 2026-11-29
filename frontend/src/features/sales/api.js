@@ -58,6 +58,11 @@ export const salesApi = {
     return api.post(`${BASE}/${id}/pay`, payment)
   },
 
+  /** Réconciliation idempotente d'un encaissement validé hors ligne. */
+  reconcilePayment(payload) {
+    return api.post(`${BASE}/reconcile-payment`, payload)
+  },
+
   /** Annulation d'une vente en attente. */
   cancelSale(id) {
     return api.post(`${BASE}/${id}/cancel`)

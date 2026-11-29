@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react'
-import { Settings, Save, Plus, Trash2, Edit, Image, Upload, Palette, Globe, Clock, Mail, Bell, Shield, Database, User, Store, RefreshCw } from 'lucide-react'
+import { Settings, Save, Plus, Trash2, Edit, Image, Upload, Palette, Globe, Clock, Mail, Bell, Shield, Database, User, Store, RefreshCw, FileText } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import api from '@/lib/api'
+import emecefApi from '@/features/cash/emecefApi'
 import { emitPharmacyUpdated } from '@/lib/pharmacy'
 import { useToast } from '@/components/common/Toast'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card.jsx'
@@ -36,11 +37,32 @@ function SettingsPage() {
   const [isBackupLoading, setIsBackupLoading] = useState(false)
   const [isCreatingBackup, setIsCreatingBackup] = useState(false)
 
+  const [emecefConfig, setEmecefConfig] = useState({
+    enabled: false,
+    environment: 'test',
+    api_token: '',
+    ifu: '',
+    nim: '',
+    operator_name: '',
+    operator_id: '',
+    default_tax_group: 'A',
+    invoice_type: 'FV',
+    aib: 'A',
+    payment_reference: '',
+    base_url: '',
+    has_api_token: false,
+  })
+  const [isEmecefLoading, setIsEmecefLoading] = useState(false)
+  const [isEmecefSaving, setIsEmecefSaving] = useState(false)
+  const [isEmecefTesting, setIsEmecefTesting] = useState(false)
+  const [emecefTest, setEmecefTest] = useState(null)
+
   // Tabs
   const tabs = [
     { id: 'general', label: 'Général', icon: Settings },
     { id: 'appearance', label: 'Apparence', icon: Palette },
     { id: 'pharmacy', label: 'Pharmacie', icon: Store },
+    { id: 'emecef', label: 'e-MECeF', icon: FileText },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'security', label: 'Sécurité', icon: Shield },
     { id: 'backup', label: 'Sauvegardes', icon: Database },
@@ -70,6 +92,7 @@ function SettingsPage() {
   useEffect(() => {
     fetchSettings()
     fetchBackups()
+    fetchEmecefConfig()
   }, [])
 
   const fetchSettings = async () => {
@@ -97,6 +120,111 @@ function SettingsPage() {
       console.error('Error fetching backups:', error)
     } finally {
       setIsBackupLoading(false)
+    }
+  }
+
+  const fetchEmecefConfig = async () => {
+    try {
+      setIsEmecefLoading(true)
+      const response = await emecefApi.getConfig()
+      setEmecefConfig((prev) => ({ ...prev, ...(response.data || {}) }))
+    } catch (error) {
+      console.error('Error fetching e-MECeF config:', error)
+    } finally {
+      setIsEmecefLoading(false)
+    }
+  }
+
+  const handleEmecefChange = (field, value) => {
+    setEmecefConfig((prev) => ({ ...prev, [field]: value }))
+    setEmecefTest(null)
+  }
+
+  const syncEmecefToGeneralSettings = (config) => {
+    setSettings((prev) => ({
+      ...prev,
+      emecef_enabled: config.enabled,
+      emecef_environment: config.environment,
+      emecef_api_token: config.api_token,
+      emecef_ifu: config.ifu,
+      emecef_nim: config.nim,
+      emecef_operator_name: config.operator_name,
+      emecef_operator_id: config.operator_id,
+      emecef_default_tax_group: config.default_tax_group,
+      emecef_invoice_type: config.invoice_type,
+      emecef_aib: config.aib,
+      emecef_payment_reference: config.payment_reference,
+    }))
+  }
+
+  const handleEmecefSave = async () => {
+    setIsEmecefSaving(true)
+    try {
+      const apiToken = String(emecefConfig.api_token || '').trim()
+      const payload = {
+        enabled: Boolean(emecefConfig.enabled),
+        environment: emecefConfig.environment || 'test',
+        ifu: emecefConfig.ifu || '',
+        nim: emecefConfig.nim || '',
+        operator_name: emecefConfig.operator_name || '',
+        operator_id: emecefConfig.operator_id || '',
+        default_tax_group: emecefConfig.default_tax_group || 'A',
+        invoice_type: emecefConfig.invoice_type || 'FV',
+        aib: emecefConfig.aib || 'A',
+        payment_reference: emecefConfig.payment_reference || '',
+      }
+      // Les points masqués signifient « conserver le jeton déjà enregistré ».
+      if (apiToken && apiToken !== '••••••••••••') {
+        payload.api_token = apiToken
+      }
+
+      const response = await emecefApi.saveConfig(payload)
+      const saved = response.data || {}
+      setEmecefConfig((prev) => ({ ...prev, ...saved }))
+      syncEmecefToGeneralSettings(saved)
+      setEmecefTest(null)
+      addToast({
+        type: 'success',
+        title: 'Configuration e-MECeF sauvegardée',
+        message: saved.has_api_token
+          ? 'Le jeton API est conservé côté serveur et masqué dans l’interface.'
+          : 'Renseignez le jeton API avant de tester la connexion DGI.',
+      })
+    } catch (error) {
+      addToast({
+        type: 'error',
+        title: 'Erreur',
+        message: error.response?.data?.detail || 'Impossible de sauvegarder la configuration e-MECeF'
+      })
+    } finally {
+      setIsEmecefSaving(false)
+    }
+  }
+
+  const handleEmecefTest = async () => {
+    setIsEmecefTesting(true)
+    setEmecefTest(null)
+    try {
+      const response = await emecefApi.testConnection()
+      setEmecefTest({ ok: true, data: response.data || {} })
+      addToast({
+        type: 'success',
+        title: 'Connexion DGI validée',
+        message: 'La plateforme e-MECeF répond avec le jeton configuré.'
+      })
+    } catch (error) {
+      const detail = error.response?.data?.detail
+      setEmecefTest({
+        ok: false,
+        message: typeof detail === 'string' ? detail : 'La connexion à la plateforme e-MECeF a échoué.',
+      })
+      addToast({
+        type: 'error',
+        title: 'Test e-MECeF impossible',
+        message: typeof detail === 'string' ? detail : 'Vérifiez le jeton et l’environnement sélectionné.'
+      })
+    } finally {
+      setIsEmecefTesting(false)
     }
   }
 
@@ -259,7 +387,7 @@ function SettingsPage() {
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+        <TabsList className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7">
           {tabs.map((tab) => (
             <TabsTrigger key={tab.id} value={tab.id} className="flex items-center gap-2">
               <tab.icon className="w-4 h-4" />
@@ -653,6 +781,235 @@ function SettingsPage() {
               <Button onClick={handleSave} isLoading={isSaving}>
                 <Save className="w-4 h-4 mr-2" />
                 Sauvegarder les Paramètres
+              </Button>
+            </CardFooter>
+          </Card>
+        </TabsContent>
+
+        {/* e-MECeF Tab */}
+        <TabsContent value="emecef" className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Facturation normalisée e-MECeF / SyGMEF</CardTitle>
+              <CardDescription>
+                Configuration de l’API de la DGI Bénin pour les factures et tickets de caisse certifiés
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {isEmecefLoading ? (
+                <div className="space-y-4">
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  <Alert variant="info" className="flex items-start gap-3">
+                    <FileText className="w-4 h-4 flex-shrink-0" />
+                    <div>
+                      <p className="font-medium">Code MECeF/DGI officiel</p>
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        Le code MECeF, le NIM, les compteurs et le QR code sont fournis par la DGI après
+                        confirmation. Pharma 360 ne génère aucun identifiant fiscal localement.
+                      </p>
+                      {emecefConfig.base_url && (
+                        <p className="mt-1 font-mono text-xs text-gray-500 dark:text-gray-400">
+                          {emecefConfig.base_url}
+                        </p>
+                      )}
+                    </div>
+                  </Alert>
+
+                  <div className="flex items-center justify-between rounded-lg border p-4">
+                    <div>
+                      <Label>Activer la certification e-MECeF</Label>
+                      <p className="text-sm text-gray-500 dark:text-gray-400">
+                        Émettre une facture normalisée dès l’encaissement d’une vente.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={Boolean(emecefConfig.enabled)}
+                      onCheckedChange={(checked) => handleEmecefChange('enabled', checked)}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="space-y-2">
+                      <Label htmlFor="emecef_environment">Environnement</Label>
+                      <Select
+                        value={emecefConfig.environment || 'test'}
+                        onValueChange={(value) => handleEmecefChange('environment', value)}
+                      >
+                        <SelectTrigger id="emecef_environment">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="test">Test (développeurs DGI)</SelectItem>
+                          <SelectItem value="production">Production (SyGMEF)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Utilisez l’environnement de test jusqu’à l’obtention de vos accès de production.
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="emecef_api_token">Jeton API SyGMEF</Label>
+                      <Input
+                        id="emecef_api_token"
+                        type="password"
+                        autoComplete="off"
+                        value={emecefConfig.api_token || ''}
+                        onChange={(event) => handleEmecefChange('api_token', event.target.value)}
+                        placeholder={
+                          emecefConfig.has_api_token ? 'Jeton déjà configuré' : 'Bearer token fourni par la DGI'
+                        }
+                      />
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        {emecefConfig.has_api_token
+                          ? 'Laissez les points masqués pour conserver le jeton enregistré.'
+                          : 'Le jeton est stocké côté serveur et masqué dans toutes les réponses API.'}
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="emecef_ifu">IFU de la pharmacie</Label>
+                      <Input
+                        id="emecef_ifu"
+                        value={emecefConfig.ifu || ''}
+                        onChange={(event) => handleEmecefChange('ifu', event.target.value)}
+                        placeholder="Identifiant fiscal unique"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="emecef_nim">NIM</Label>
+                      <Input
+                        id="emecef_nim"
+                        value={emecefConfig.nim || ''}
+                        onChange={(event) => handleEmecefChange('nim', event.target.value)}
+                        placeholder="Numéro d’identification de machine"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="emecef_operator_name">Nom de l’opérateur</Label>
+                      <Input
+                        id="emecef_operator_name"
+                        value={emecefConfig.operator_name || ''}
+                        onChange={(event) => handleEmecefChange('operator_name', event.target.value)}
+                        placeholder="Nom transmis à la DGI"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="emecef_operator_id">Identifiant opérateur</Label>
+                      <Input
+                        id="emecef_operator_id"
+                        value={emecefConfig.operator_id || ''}
+                        onChange={(event) => handleEmecefChange('operator_id', event.target.value)}
+                        placeholder="Ex. CAISSE-01"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="emecef_default_tax_group">Groupe de taxe par défaut</Label>
+                      <Select
+                        value={emecefConfig.default_tax_group || 'A'}
+                        onValueChange={(value) => handleEmecefChange('default_tax_group', value)}
+                      >
+                        <SelectTrigger id="emecef_default_tax_group">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {['A', 'B', 'C', 'D', 'E', 'F'].map((group) => (
+                            <SelectItem key={group} value={group}>{group}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Les lignes à 18 % utilisent le groupe B ; les lignes non taxées le groupe A.
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="emecef_invoice_type">Type de facture</Label>
+                      <Select
+                        value={emecefConfig.invoice_type || 'FV'}
+                        onValueChange={(value) => handleEmecefChange('invoice_type', value)}
+                      >
+                        <SelectTrigger id="emecef_invoice_type">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="FV">FV — Facture de vente</SelectItem>
+                          <SelectItem value="FA">FA — Facture d’avoir</SelectItem>
+                          <SelectItem value="EV">EV — Facture d’exportation</SelectItem>
+                          <SelectItem value="EA">EA — Avoir d’exportation</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="emecef_aib">Groupe AIB</Label>
+                      <Select
+                        value={emecefConfig.aib || 'A'}
+                        onValueChange={(value) => handleEmecefChange('aib', value)}
+                      >
+                        <SelectTrigger id="emecef_aib">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="A">A</SelectItem>
+                          <SelectItem value="B">B</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="emecef_payment_reference">Préfixe de référence</Label>
+                      <Input
+                        id="emecef_payment_reference"
+                        value={emecefConfig.payment_reference || ''}
+                        onChange={(event) => handleEmecefChange('payment_reference', event.target.value)}
+                        placeholder="Ex. PHARMA360"
+                      />
+                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                        Préfixe de la référence idempotente transmise à la DGI.
+                      </p>
+                    </div>
+                  </div>
+
+                  {emecefTest && (
+                    <Alert variant={emecefTest.ok ? 'success' : 'danger'}>
+                      <div>
+                        <p className="font-medium">
+                          {emecefTest.ok
+                            ? `Connexion validée${emecefTest.data?.version ? ` — version ${emecefTest.data.version}` : ''}`
+                            : 'Connexion refusée'}
+                        </p>
+                        {emecefTest.ok ? (
+                          <p className="text-sm">
+                            {emecefTest.data?.ifu ? `IFU DGI : ${emecefTest.data.ifu}` : 'Le jeton API est valide.'}
+                            {emecefTest.data?.nim ? ` — NIM : ${emecefTest.data.nim}` : ''}
+                          </p>
+                        ) : (
+                          <p className="text-sm">{emecefTest.message}</p>
+                        )}
+                      </div>
+                    </Alert>
+                  )}
+                </div>
+              )}
+            </CardContent>
+            <CardFooter className="gap-3">
+              <Button onClick={handleEmecefSave} isLoading={isEmecefSaving}>
+                <Save className="w-4 h-4 mr-2" />
+                Sauvegarder la configuration
+              </Button>
+              <Button variant="outline" onClick={handleEmecefTest} isLoading={isEmecefTesting}>
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Tester la connexion DGI
               </Button>
             </CardFooter>
           </Card>

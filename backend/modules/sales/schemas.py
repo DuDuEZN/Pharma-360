@@ -357,6 +357,31 @@ class SalePaymentResponse(BaseModel):
     error: Optional[str] = Field(None, description="Error message if failed")
 
 
+class OfflinePaymentReconcileRequest(BaseModel):
+    """Encaissement validé hors ligne puis rejoué au retour du réseau."""
+
+    local_reference: str = Field(..., min_length=3, max_length=120)
+    sale_id: int = Field(..., gt=0)
+    payment_method: str = Field(..., min_length=1, max_length=50)
+    amount_paid: Optional[Decimal] = Field(None, ge=0)
+    payment_date: Optional[datetime] = Field(None, description="Date locale de l'encaissement")
+
+
+class OfflinePaymentReconcileResponse(BaseModel):
+    """Résultat idempotent de la réconciliation d'un encaissement hors ligne."""
+
+    success: bool
+    already_reconciled: bool = False
+    local_reference: str
+    sale_id: int
+    sale_number: Optional[str] = None
+    payment_date: Optional[datetime] = None
+    cash_session_id: Optional[int] = None
+    error: Optional[str] = None
+
+    model_config = ConfigDict(json_encoders={Decimal: float})
+
+
 # Queue Item Schema (for WebSocket communication)
 class QueueItem(BaseModel):
     """Schema for queue item (WebSocket communication)"""

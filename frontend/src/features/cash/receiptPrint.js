@@ -6,6 +6,7 @@
  * peuvent masquer le document imprimé.
  */
 
+import QRCode from 'qrcode'
 import { formatCurrency, formatDateTime } from '@/lib/utils'
 
 export const PAYMENT_METHOD_LABELS = {
@@ -36,6 +37,63 @@ function escapeHtml(value) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
+}
+
+function firstValue(...values) {
+  return values.find(
+    (value) => value !== undefined && value !== null && String(value).trim() !== ''
+  )
+}
+
+function normalizeFiscal(receipt = {}) {
+  const source = receipt.emecef_invoice || receipt.emecef || {}
+  const status = String(source.status || '')
+  const normalizedStatus = ['pending', 'confirmed', 'synced', 'error'].includes(status)
+    ? status
+    : ''
+
+  return {
+    code: text(
+      firstValue(
+        source.code_mecef_dgi,
+        source.codeMECeFDGI,
+        receipt.code_mecef_dgi,
+        receipt.codeMECeFDGI
+      ),
+      ''
+    ),
+    nim: text(firstValue(source.nim, receipt.nim), ''),
+    counters: text(firstValue(source.counters, receipt.counters), ''),
+    dateTime: text(firstValue(source.date_time, source.dateTime, receipt.date_time), ''),
+    qrCode: text(firstValue(source.qr_code, source.qrCode, receipt.qr_code), ''),
+    status: normalizedStatus,
+  }
+}
+
+/**
+ * Convertit la chaîne QR retournée par la DGI en SVG imprimable.
+ * Le contenu du QR n'est jamais reconstruit localement : il s'agit de la
+ * valeur officielle `qrCode` renvoyée lors de la confirmation.
+ */
+function buildFiscalQrSvg(value) {
+  if (!value) return ''
+  try {
+    const qr = QRCode.create(value, { errorCorrectionLevel: 'M' })
+    const size = qr.modules.size
+    const quietZone = 2
+    const total = size + quietZone * 2
+    const modules = []
+    for (let row = 0; row < size; row += 1) {
+      for (let column = 0; column < size; column += 1) {
+        if (qr.modules.data[row * size + column]) {
+          modules.push(`M${column + quietZone} ${row + quietZone}h1v1h-1z`)
+        }
+      }
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="34mm" height="34mm" shape-rendering="crispEdges" role="img" aria-label="QR code fiscal DGI"><rect width="100%" height="100%" fill="#fff"/><path d="${modules.join(' ')}" fill="#000"/></svg>`
+  } catch {
+    return ''
+  }
 }
 
 export function normalizeReceiptForPrint(receipt = {}, pharmacy = {}, cashier) {
@@ -70,6 +128,7 @@ export function normalizeReceiptForPrint(receipt = {}, pharmacy = {}, cashier) {
     amountPaid: number(receipt.amount_paid ?? receipt.paid_amount ?? 0),
     change: number(receipt.change ?? 0),
     isInsuranceSale: Boolean(receipt.is_insurance_sale),
+    fiscal: normalizeFiscal(receipt),
     pharmacy: {
       name: text(pharmacy.name, 'Pharma 360'),
       address: pharmacy.address ? text(pharmacy.address, '') : '',
@@ -103,6 +162,25 @@ export function buildReceiptHtml(receipt = {}, pharmacy = {}, cashier) {
        <div class="row strong"><span>Part client encaissée</span><span>${money(data.totalAmount)}</span></div>`
     : `<div class="row strong"><span>Total</span><span>${money(data.totalAmount)}</span></div>`
 
+  const fiscalQr = buildFiscalQrSvg(data.fiscal.qrCode)
+  const fiscalRows = [
+    data.fiscal.code ? `<div class="row"><span>Code MECeF/DGI</span><span class="fiscal-code">${escapeHtml(data.fiscal.code)}</span></div>` : '',
+    data.fiscal.nim ? `<div class="row"><span>NIM</span><span>${escapeHtml(data.fiscal.nim)}</span></div>` : '',
+    data.fiscal.counters ? `<div class="row"><span>Compteurs</span><span>${escapeHtml(data.fiscal.counters)}</span></div>` : '',
+    data.fiscal.dateTime ? `<div class="row"><span>Date DGI</span><span>${escapeHtml(data.fiscal.dateTime)}</span></div>` : '',
+  ].filter(Boolean).join('')
+
+  const fiscalBlock = data.fiscal.code
+    ? `<div class="separator"></div>
+       <div class="center fiscal-title">FACTURE NORMALISÉE e-MECeF</div>
+       ${fiscalRows}
+       ${fiscalQr ? `<div class="qr">${fiscalQr}</div><div class="center muted">QR code officiel DGI</div>` : ''}`
+    : data.fiscal.status === 'pending'
+      ? `<div class="separator"></div>
+         <div class="center fiscal-pending">e-MECeF : certification en attente</div>
+         <div class="center muted">Ticket provisoire, non valable pour le fisc tant que la DGI n'a pas renvoyé le code MECeF et le QR code.</div>`
+      : ''
+
   return `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -127,6 +205,10 @@ export function buildReceiptHtml(receipt = {}, pharmacy = {}, cashier) {
     td.qty { width: 10mm; text-align: center; }
     td.amount { width: 24mm; text-align: right; white-space: nowrap; }
     .batch { font-size: 8pt; }
+    .fiscal-title { font-weight: 700; margin-bottom: 1mm; }
+    .fiscal-code { font-weight: 700; word-break: break-all; text-align: right; }
+    .fiscal-pending { font-weight: 700; color: #000; }
+    .qr { display: flex; justify-content: center; margin: 2mm 0 1mm; }
     .footer { margin-top: 3mm; text-align: center; font-size: 8.5pt; }
     @media screen { body { padding: 8px; } }
     @media print { .sheet { width: 80mm; } tr { break-inside: avoid; } }
@@ -154,6 +236,7 @@ export function buildReceiptHtml(receipt = {}, pharmacy = {}, cashier) {
     ${insuranceRows}
     <div class="row"><span>Montant payé</span><span>${money(data.amountPaid)}</span></div>
     <div class="row"><span>Monnaie rendue</span><span>${money(data.change)}</span></div>
+    ${fiscalBlock}
     <div class="separator"></div>
     <div class="footer">Merci de votre visite.</div>
     <div class="footer muted">Édité le ${escapeHtml(formatDateTime(data.printedAt))}</div>

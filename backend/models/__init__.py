@@ -6,12 +6,14 @@ from .batch import Batch
 from .cash_session import CashSession
 from .category import Category
 from .customer import Customer
+from .emecef import EmecefInvoice
 from .insurance import InsuranceClient, InsuranceStructure
 from .insurance_billing import InsuranceInvoice, InsuranceInvoiceLine, InsurancePayment, InsurancePaymentAllocation
 from .order import Order, OrderItem, Delivery, DeliveryItem
 from .invoice import Invoice
 from .movement import Movement
 from .notification import Notification
+from .offline_sale import OfflineSalePayment
 from .patient import Employer, Patient
 from .permission import Permission, RolePermission
 from .preorder import Preorder
@@ -53,6 +55,8 @@ __all__ = [
     "InsuranceInvoiceLine",
     "InsurancePayment",
     "InsurancePaymentAllocation",
+    "EmecefInvoice",
+    "OfflineSalePayment",
     "Patient",
     "Employer",
 ]

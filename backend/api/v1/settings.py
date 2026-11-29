@@ -3,10 +3,8 @@ Settings API Endpoints for Pharmacie 360 Backend
 Provides system settings management (GET/PUT) and backup listing (GET).
 Settings are persisted server-side in a JSON file for simplicity.
 """
-import json
-import os
 from datetime import datetime
-from typing import Annotated, Any, Dict, Optional
+from typing import Any, Dict
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse, JSONResponse
@@ -28,37 +26,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 router = APIRouter(prefix="/settings", tags=["settings"])
 logger = get_logger(__name__)
 
-# Simple file-based settings store (single instance, no DB table needed).
-# En production, /app/backend est monté en lecture seule : on écrit les
-# paramètres dans le volume d'uploads, qui est persistant et accessible en
-# écriture. En développement, on retombe sur backend/data.
-def _resolve_settings_file() -> str:
-    env_path = os.environ.get("SETTINGS_FILE")
-    if env_path:
-        return env_path
-    uploads_dir = "/app/uploads"
-    if os.path.isdir(uploads_dir):
-        return os.path.join(uploads_dir, "settings.json")
-    return os.path.join(os.path.dirname(__file__), "..", "..", "data", "settings.json")
+# Store partagé avec les intégrations (e-MECeF). Le token API ne doit jamais
+# être renvoyé en clair au frontend.
+from ...core.settings_store import (  # noqa: E402
+    SETTINGS_FILE,
+    load_settings as _load_settings,
+    save_settings as _save_settings,
+)
+
+TOKEN_MASK = "••••••••••••"
 
 
-SETTINGS_FILE = _resolve_settings_file()
-
-
-def _load_settings() -> Dict[str, Any]:
-    if os.path.exists(SETTINGS_FILE):
-        try:
-            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except (json.JSONDecodeError, OSError):
-            return {}
-    return {}
-
-
-def _save_settings(data: Dict[str, Any]) -> None:
-    os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
-    with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False, default=str)
+def _mask_secrets(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Copie sécurisée des paramètres pour toute réponse API."""
+    safe = dict(data)
+    token = safe.get("emecef_api_token")
+    if token:
+        safe["emecef_api_token"] = TOKEN_MASK
+        safe["has_emecef_api_token"] = True
+    else:
+        safe.pop("emecef_api_token", None)
+        safe["has_emecef_api_token"] = False
+    return safe
 
 
 @router.get("")
@@ -72,7 +61,7 @@ async def get_settings(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin required",
         )
-    return _load_settings()
+    return _mask_secrets(_load_settings())
 
 
 @router.put("")
@@ -90,6 +79,9 @@ async def update_settings(
     current = _load_settings()
     # Le nom du logiciel est figé : il ne peut pas être modifié via l'API.
     settings.pop("app_name", None)
+    # Un token masqué renvoyé par GET ne doit pas écraser le vrai secret.
+    if settings.get("emecef_api_token") == TOKEN_MASK or settings.get("emecef_api_token") is None:
+        settings.pop("emecef_api_token", None)
     current.update(settings)
     current["updated_at"] = datetime.utcnow().isoformat()
     current["updated_by"] = current_user.username

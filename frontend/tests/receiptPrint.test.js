@@ -29,6 +29,18 @@ const receipt = {
   ],
 }
 
+const certifiedReceipt = {
+  ...receipt,
+  emecef: {
+    status: 'synced',
+    code_mecef_dgi: 'MECEF-2026-00000001',
+    nim: 'NIM-PHARMACIE',
+    counters: '1/1 FV',
+    date_time: '2026-11-29T19:30:00',
+    qr_code: 'https://verification.impots.bj/check?code=MECEF-2026-00000001&nim=NIM-PHARMACIE',
+  },
+}
+
 const pharmacy = {
   name: 'Pharmacie Test',
   address: 'Cotonou',
@@ -63,6 +75,33 @@ describe('impression du ticket de caisse', () => {
     expect(html).toContain('LOT-9')
     expect(html).toContain('IFU-123456')
     expect(html).toContain('LIC-789')
+  })
+
+  it('ajoute le bloc fiscal DGI et le QR code officiel renvoyés par la DGI', () => {
+    const html = buildReceiptHtml(certifiedReceipt, pharmacy)
+
+    expect(html).toContain('FACTURE NORMALISÉE e-MECeF')
+    expect(html).toContain('Code MECeF/DGI')
+    expect(html).toContain('MECEF-2026-00000001')
+    expect(html).toContain('NIM-PHARMACIE')
+    expect(html).toContain('1/1 FV')
+    expect(html).toContain('2026-11-29T19:30:00')
+    expect(html).toContain('<svg')
+    expect(html).toContain('aria-label="QR code fiscal DGI"')
+    expect(html).toContain('QR code officiel DGI')
+  })
+
+  it('n’invente pas de code fiscal pour un ticket en attente de certification', () => {
+    const pendingReceipt = {
+      ...receipt,
+      emecef: { status: 'pending', reference: 'sale-1-VTE-2026-001' },
+    }
+    const html = buildReceiptHtml(pendingReceipt, pharmacy)
+
+    expect(html).toContain('e-MECeF : certification en attente')
+    expect(html).toContain('Ticket provisoire')
+    expect(html).not.toContain('Code MECeF/DGI')
+    expect(html).not.toContain('<svg')
   })
 
   it('ouvre une fenêtre autonome et déclenche réellement window.print()', () => {

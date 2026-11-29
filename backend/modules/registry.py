@@ -18,6 +18,7 @@ from fastapi import APIRouter
 from .catalog import router as catalog_router
 from .cash import router as cash_router
 from .customers import router as customers_router
+from .emecef import router as emecef_router
 from .insurance import router as insurance_router
 from .inventory import router as inventory_router
 from .orders import router as orders_router
@@ -63,6 +64,14 @@ MODULES: tuple[ModuleSpec, ...] = (
         depends_on=("catalog",),
         license_feature="sales",
         description="Ventes, encaissement, annulation et file d'attente caisse.",
+    ),
+    ModuleSpec(
+        name="emecef",
+        router=emecef_router,
+        enabled=_module_flag("emecef"),
+        depends_on=("sales",),
+        license_feature="emecef",
+        description="Factures normalisées e-MECeF / code MECeF-DGI et QR fiscal.",
     ),
     ModuleSpec(
         name="insurance",

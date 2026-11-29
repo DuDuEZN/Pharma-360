@@ -71,6 +71,60 @@ async def startup_event():
             await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_action ON audit_logs(action)"))
             await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_created_at ON audit_logs(created_at)"))
             await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_expired_products_log_created_at ON expired_products_log(created_at)"))
+            # Migration douce : certifications e-MECeF (une seule par vente).
+            try:
+                async with conn.begin_nested():
+                    await conn.execute(text("""
+                        CREATE TABLE IF NOT EXISTS emecef_invoices (
+                            id SERIAL PRIMARY KEY,
+                            sale_id INTEGER NOT NULL UNIQUE REFERENCES sales(id) ON DELETE CASCADE,
+                            uid VARCHAR(100) UNIQUE,
+                            reference VARCHAR(120),
+                            status VARCHAR(20) NOT NULL DEFAULT 'pending',
+                            code_mecef_dgi VARCHAR(60),
+                            nim VARCHAR(60),
+                            counters VARCHAR(120),
+                            qr_code TEXT,
+                            date_time VARCHAR(60),
+                            totals TEXT,
+                            request_payload TEXT,
+                            response_payload TEXT,
+                            error_code VARCHAR(60),
+                            error_desc TEXT,
+                            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                            confirmed_at TIMESTAMPTZ
+                        )
+                    """))
+                    await conn.execute(text(
+                        "CREATE INDEX IF NOT EXISTS ix_emecef_invoices_uid ON emecef_invoices(uid)"
+                    ))
+                    await conn.execute(text(
+                        "CREATE INDEX IF NOT EXISTS ix_emecef_invoices_reference ON emecef_invoices(reference)"
+                    ))
+            except Exception:
+                pass
+            # Migration douce : encaissements hors ligne idempotents.
+            try:
+                async with conn.begin_nested():
+                    await conn.execute(text("""
+                        CREATE TABLE IF NOT EXISTS offline_sale_payments (
+                            id SERIAL PRIMARY KEY,
+                            local_reference VARCHAR(120) NOT NULL UNIQUE,
+                            sale_id INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+                            payment_method VARCHAR(50) NOT NULL,
+                            status VARCHAR(20) NOT NULL DEFAULT 'reconciled',
+                            local_payload TEXT,
+                            response_payload TEXT,
+                            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                            reconciled_at TIMESTAMPTZ
+                        )
+                    """))
+                    await conn.execute(text(
+                        "CREATE INDEX IF NOT EXISTS ix_offline_sale_payments_sale_id "
+                        "ON offline_sale_payments(sale_id)"
+                    ))
+            except Exception:
+                pass
             # Migration douce : prix du vrac précisé à la livraison.
             try:
                 async with conn.begin_nested():

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { CreditCard, Clock, Check, Printer, Wifi, WifiOff, DollarSign, CreditCard as CreditCardIcon, Banknote, Receipt, ArrowLeft, Barcode, ScanLine, CheckCircle2, Circle, MapPin, Lock, Unlock, Wallet, AlertTriangle, TrendingUp } from 'lucide-react'
+import { CreditCard, Clock, Check, Printer, Wifi, WifiOff, DollarSign, CreditCard as CreditCardIcon, Banknote, Receipt, ArrowLeft, Barcode, ScanLine, CheckCircle2, Circle, MapPin, Lock, Unlock, Wallet, AlertTriangle, TrendingUp, ShieldCheck, RefreshCw } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { usePharmacy } from '@/providers/PharmacyProvider'
@@ -9,6 +9,14 @@ import { salesApi } from '@/features/sales'
 import cashApi from '../api'
 import { useToast } from '@/components/common/Toast'
 import { getPaymentMethodLabel, printReceipt } from '../receiptPrint'
+import emecefApi from '../emecefApi'
+import { enqueueEmecefIssue, completeEmecefIssue, listEmecefQueue, syncEmecefQueue } from '../emecefQueue'
+import {
+  createOfflineReference,
+  enqueueOfflineSale,
+  listOfflineSales,
+  syncOfflineSales,
+} from '../offlineSaleQueue'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card.jsx'
 import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
@@ -20,6 +28,25 @@ import { Separator } from '@/components/ui/Separator'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Alert } from '@/components/ui/Alert'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
+
+const PENDING_SALES_CACHE_KEY = 'pharma360.cash.pendingSales.v1'
+
+function readPendingSalesCache() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(PENDING_SALES_CACHE_KEY) || '[]')
+    return Array.isArray(cached) ? cached : []
+  } catch {
+    return []
+  }
+}
+
+function writePendingSalesCache(sales) {
+  try {
+    localStorage.setItem(PENDING_SALES_CACHE_KEY, JSON.stringify(sales))
+  } catch {
+    // Cache indisponible : la caisse continue avec les données en mémoire.
+  }
+}
 
 /**
  * Cashier Page for Pharma 360
@@ -45,6 +72,13 @@ function CashierPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [receipt, setReceipt] = useState(null)
   const [isPrinting, setIsPrinting] = useState(false)
+  const [isIssuingEmecef, setIsIssuingEmecef] = useState(false)
+  const [emecefQueueItems, setEmecefQueueItems] = useState([])
+  const [offlineSaleCount, setOfflineSaleCount] = useState(0)
+  const emecefQueueCount = useMemo(
+    () => emecefQueueItems.filter((item) => item.status !== 'synced').length,
+    [emecefQueueItems]
+  )
 
   // Contrôle des produits par code-barres avant encaissement
   const [scanCode, setScanCode] = useState('')
@@ -245,9 +279,21 @@ function CashierPage() {
   const fetchPendingSales = useCallback(async () => {
     try {
       const response = await salesApi.list({ status: 'pending', page_size: 50 })
-      setPendingSales(response.data.sales || [])
+      const sales = response.data.sales || []
+      setPendingSales(sales)
+      writePendingSalesCache(sales)
     } catch (error) {
       console.error('Error fetching sales:', error)
+      const cached = readPendingSalesCache()
+      if (typeof navigator !== 'undefined' && navigator.onLine === false && cached.length) {
+        setPendingSales(cached)
+        addToast({
+          type: 'warning',
+          title: 'Mode hors ligne',
+          message: `${cached.length} vente(s) en attente chargée(s) depuis le cache local.`
+        })
+        return
+      }
       addToast({
         type: 'error',
         title: 'Erreur',
@@ -297,6 +343,128 @@ function CashierPage() {
   useEffect(() => {
     if (lastMessage) fetchPendingSales()
   }, [lastMessage, fetchPendingSales])
+
+  // Certification e-MECeF : le code fiscal et le QR proviennent uniquement
+  // de la DGI. Hors ligne, on conserve une référence idempotente et on
+  // réessaie dès que le navigateur annonce le retour du réseau.
+  const applyEmecefResult = useCallback((saleId, data) => {
+    setReceipt((prev) => {
+      if (!prev || Number(prev.id) !== Number(saleId)) return prev
+      return {
+        ...prev,
+        emecef: {
+          ...(prev.emecef || {}),
+          ...(data || {}),
+          id: data?.sale_id || prev.id,
+        },
+      }
+    })
+  }, [])
+
+  const markReceiptEmecefPending = useCallback((sale, reference, detail) => {
+    setReceipt((prev) => {
+      if (!prev || Number(prev.id) !== Number(sale?.id)) return prev
+      return {
+        ...prev,
+        emecef: {
+          ...(prev.emecef || {}),
+          reference,
+          status: 'pending',
+          error_desc: detail,
+        },
+      }
+    })
+  }, [])
+
+  const refreshEmecefQueues = useCallback(() => {
+    setEmecefQueueItems(listEmecefQueue())
+    setOfflineSaleCount(
+      listOfflineSales().filter((item) => item.status !== 'reconciled').length
+    )
+  }, [])
+
+  const issueAndCertifySale = useCallback(async (sale, reference) => {
+    if (!sale?.id || !reference) return null
+    setIsIssuingEmecef(true)
+    try {
+      const response = await emecefApi.issueSale(sale.id, reference)
+      const data = response.data || {}
+      completeEmecefIssue(reference, data)
+      applyEmecefResult(sale.id, { ...data, status: 'synced' })
+      return data
+    } catch (error) {
+      const detail = typeof error.response?.data?.detail === 'string'
+        ? error.response.data.detail
+        : 'Certification e-MECeF indisponible'
+      const status = error.response?.status
+      // Les erreurs 4xx sont configuration/données : les remettre en file ne
+      // ferait que générer des tentatives inutiles. Les coupures réseau et
+      // erreurs serveur restent en attente d'une synchronisation.
+      if (!status || status >= 500) {
+        enqueueEmecefIssue({
+          saleId: sale.id,
+          saleNumber: sale.sale_number,
+          reference,
+          receipt: sale,
+        })
+      }
+      markReceiptEmecefPending(sale, reference, detail)
+      return null
+    } finally {
+      refreshEmecefQueues()
+      setIsIssuingEmecef(false)
+    }
+  }, [applyEmecefResult, markReceiptEmecefPending, refreshEmecefQueues])
+
+  const syncPendingEmecef = useCallback(async ({ notify = false } = {}) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return 0
+    let reconciled = 0
+    try {
+      // Les encaissements hors ligne doivent être réconciliés avant la DGI :
+      // le backend refuse de certifier une vente encore « pending ».
+      await syncOfflineSales({
+        reconcile: (item) => salesApi.reconcilePayment({
+          local_reference: item.localReference,
+          sale_id: item.saleId,
+          payment_method: item.paymentMethod,
+          amount_paid: item.amountPaid,
+          payment_date: item.paymentDate,
+        }),
+        onReconciled: ({ result }) => {
+          reconciled += 1
+          applyEmecefResult(result.sale_id, {
+            payment_date: result.payment_date,
+            status: 'pending',
+          })
+        },
+      })
+
+      const synced = await syncEmecefQueue({
+        issue: emecefApi.issueSale,
+        onSynced: ({ item, security }) => {
+          applyEmecefResult(item.saleId, { ...security, status: 'synced' })
+        },
+      })
+      if ((synced || reconciled) && notify) {
+        addToast({
+          type: 'success',
+          title: 'Synchronisation terminée',
+          message: `${reconciled} encaissement(s) hors ligne réconcilié(s), ${synced} facture(s) certifiée(s) par la DGI.`
+        })
+      }
+      return synced
+    } finally {
+      refreshEmecefQueues()
+    }
+  }, [addToast, applyEmecefResult, refreshEmecefQueues])
+
+  useEffect(() => {
+    refreshEmecefQueues()
+    syncPendingEmecef()
+    const handleOnline = () => syncPendingEmecef({ notify: true })
+    window.addEventListener('online', handleOnline)
+    return () => window.removeEventListener('online', handleOnline)
+  }, [refreshEmecefQueues, syncPendingEmecef])
 
   // Ouvre la caisse avec le fonds initial saisi
   const handleOpenCash = async () => {
@@ -424,27 +592,39 @@ function CashierPage() {
     setIsLoading(true)
     
     try {
-      // L'API n'accepte que le mode de paiement et une référence.
-      const response = await salesApi.paySale(selectedSale.id, {
-        payment_method: effectivePaymentMethod,
-        payment_reference: null
-      })
-      const payload = response.data || {}
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false
+      let payload = {}
 
-      if (payload.success === false) {
-        addToast({
-          type: 'error',
-          title: 'Paiement refusé',
-          message: payload.error || 'Impossible de valider le paiement'
+      if (!isOffline) {
+        // L'API n'accepte que le mode de paiement et une référence.
+        const response = await salesApi.paySale(selectedSale.id, {
+          payment_method: effectivePaymentMethod,
+          payment_reference: null
         })
-        return
+        payload = response.data || {}
+
+        if (payload.success === false) {
+          addToast({
+            type: 'error',
+            title: 'Paiement refusé',
+            message: payload.error || 'Impossible de valider le paiement'
+          })
+          return
+        }
       }
+
+      // Référence stable : elle sert à la fois à la réconciliation du
+      // paiement hors ligne et à l'idempotence de la facture DGI.
+      const localReference = isOffline
+        ? createOfflineReference()
+        : `sale-${selectedSale.id}-${selectedSale.sale_number}`
 
       // La réponse ne contient pas les lignes : on construit le ticket localement.
       const paidSale = {
         ...selectedSale,
         sale_number: payload.sale_number || selectedSale.sale_number,
         payment_method: effectivePaymentMethod,
+        payment_reference: localReference,
         payment_date: payload.payment_date || selectedSale.payment_date || new Date().toISOString(),
         cashier: user?.username || user?.full_name,
         amount_paid: paidAmount,
@@ -466,6 +646,50 @@ function CashierPage() {
       setAmountPaid('')
       setPaymentMethod('cash')
       resetScanState()
+
+      if (isOffline) {
+        enqueueOfflineSale({
+          localReference,
+          saleId: paidSale.id,
+          saleNumber: paidSale.sale_number,
+          paymentMethod: effectivePaymentMethod,
+          amountPaid: paidAmount,
+          paymentDate: paidSale.payment_date,
+          receipt: paidSale,
+        })
+        enqueueEmecefIssue({
+          saleId: paidSale.id,
+          saleNumber: paidSale.sale_number,
+          reference: localReference,
+          receipt: paidSale,
+        })
+        markReceiptEmecefPending(
+          paidSale,
+          localReference,
+          'Vente validée hors ligne : ticket provisoire, certification DGI en attente'
+        )
+        refreshEmecefQueues()
+        addToast({
+          type: 'warning',
+          title: 'Vente validée hors ligne',
+          message: 'Imprimez le ticket provisoire ; le code MECeF et le QR seront ajoutés au retour en ligne.'
+        })
+      } else {
+        const certified = await issueAndCertifySale(paidSale, localReference)
+        if (certified?.code_mecef_dgi) {
+          addToast({
+            type: 'success',
+            title: 'Facture certifiée par la DGI',
+            message: `Code MECeF ${certified.code_mecef_dgi}`
+          })
+        } else {
+          addToast({
+            type: 'warning',
+            title: 'Certification e-MECeF en attente',
+            message: 'Le ticket reste provisoire jusqu’à la confirmation DGI.'
+          })
+        }
+      }
       
       // Remove from pending list
       const paidSaleId = selectedSale.id
@@ -545,6 +769,52 @@ function CashierPage() {
     }
   }, [receipt, pharmacy, user, addToast])
 
+  const handleRetryEmecef = useCallback(async () => {
+    if (!receipt?.id) return
+    const reference = receipt.emecef?.reference || `sale-${receipt.id}-${receipt.sale_number}`
+    const certified = await issueAndCertifySale(receipt, reference)
+    if (certified?.code_mecef_dgi) {
+      addToast({
+        type: 'success',
+        title: 'Ticket certifié',
+        message: `Code MECeF ${certified.code_mecef_dgi} — réimprimez le ticket.`
+      })
+    } else {
+      addToast({
+        type: 'warning',
+        title: 'Certification toujours en attente',
+        message: 'Vérifiez la connexion et la configuration e-MECeF.'
+      })
+    }
+  }, [addToast, issueAndCertifySale, receipt])
+
+  const handlePrintQueuedReceipt = useCallback((item) => {
+    const baseReceipt = item.receipt || {}
+    const fiscal = {
+      ...(baseReceipt.emecef || {}),
+      reference: item.reference,
+      status: item.status,
+      code_mecef_dgi: item.codeMecefDgi || baseReceipt.emecef?.code_mecef_dgi,
+      nim: item.nim || baseReceipt.emecef?.nim,
+      counters: item.counters || baseReceipt.emecef?.counters,
+      date_time: item.dateTime || baseReceipt.emecef?.date_time,
+      qr_code: item.qrCode || baseReceipt.emecef?.qr_code,
+    }
+    try {
+      printReceipt(
+        { ...baseReceipt, id: item.saleId, sale_number: item.saleNumber, emecef: fiscal },
+        pharmacy,
+        user?.username || user?.full_name
+      )
+    } catch (error) {
+      addToast({
+        type: 'error',
+        title: 'Erreur d’impression',
+        message: error?.message || 'Impossible d’imprimer le ticket'
+      })
+    }
+  }, [addToast, pharmacy, user])
+
   // Impression du rapport de clôture : seule la version imprimable est rendue.
   const handlePrintCashReport = useCallback(() => {
     if (!cashReport) return
@@ -622,6 +892,72 @@ function CashierPage() {
             <statusConfig.icon className="w-5 h-5" />
             <span>{statusConfig.text}</span>
           </Alert>
+
+          {(emecefQueueCount > 0 || offlineSaleCount > 0) && (
+            <Alert variant="warning" className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <ShieldCheck className="w-5 h-5" />
+                <span>
+                  {offlineSaleCount > 0 && `${offlineSaleCount} encaissement(s) hors ligne à réconcilier. `}
+                  {emecefQueueCount > 0 && `${emecefQueueCount} certificat(s) e-MECeF en attente DGI.`}
+                </span>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => syncPendingEmecef({ notify: true })}
+              >
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Synchroniser
+              </Button>
+            </Alert>
+          )}
+
+          {emecefQueueItems.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Tickets fiscaux e-MECeF</CardTitle>
+                <CardDescription>
+                  Réimprimez un ticket certifié ou le ticket provisoire en attente de la DGI.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {emecefQueueItems.map((item) => (
+                  <div
+                    key={item.reference}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{item.saleNumber || `Vente ${item.saleId}`}</span>
+                        <Badge variant={item.status === 'synced' ? 'success' : 'warning'}>
+                          {item.status === 'synced' ? 'Certifié DGI' : 'En attente'}
+                        </Badge>
+                      </div>
+                      {item.codeMecefDgi && (
+                        <p className="font-mono text-xs text-gray-500 dark:text-gray-400">
+                          Code MECeF/DGI : {item.codeMecefDgi}
+                        </p>
+                      )}
+                      {item.createdAt && (
+                        <p className="text-xs text-gray-500 dark:text-gray-400">
+                          {formatDateTime(item.createdAt)}
+                        </p>
+                      )}
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handlePrintQueuedReceipt(item)}
+                    >
+                      <Printer className="w-4 h-4 mr-2" />
+                      {item.status === 'synced' ? 'Imprimer le ticket certifié' : 'Imprimer le ticket provisoire'}
+                    </Button>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
 
           {isCashLoading ? (
             <Skeleton className="h-28 w-full" />
@@ -1380,6 +1716,40 @@ function CashierPage() {
                 </p>
               </div>
 
+              {receipt.emecef?.code_mecef_dgi ? (
+                <Alert variant="success" className="space-y-1">
+                  <div className="flex items-center gap-2 font-medium">
+                    <ShieldCheck className="w-4 h-4" />
+                    Facture normalisée certifiée par la DGI
+                  </div>
+                  <p className="font-mono text-xs">
+                    Code MECeF/DGI : {receipt.emecef.code_mecef_dgi}
+                  </p>
+                  {receipt.emecef.nim && (
+                    <p className="text-xs">NIM : {receipt.emecef.nim}</p>
+                  )}
+                  {receipt.emecef.counters && (
+                    <p className="text-xs">Compteurs : {receipt.emecef.counters}</p>
+                  )}
+                  {receipt.emecef.date_time && (
+                    <p className="text-xs">Date DGI : {receipt.emecef.date_time}</p>
+                  )}
+                </Alert>
+              ) : (
+                <Alert variant="warning">
+                  <div className="space-y-1">
+                    <p className="font-medium">Certification e-MECeF en attente</p>
+                    <p className="text-xs">
+                      Le ticket imprimé est provisoire : il ne comporte ni code MECeF/DGI ni QR code
+                      officiel tant que la DGI n’a pas confirmé la facture.
+                    </p>
+                    {receipt.emecef?.error_desc && (
+                      <p className="text-xs italic">{receipt.emecef.error_desc}</p>
+                    )}
+                  </div>
+                </Alert>
+              )}
+
               <Separator />
 
               {/* Receipt Details */}
@@ -1500,6 +1870,16 @@ function CashierPage() {
           <Button variant="outline" onClick={closeReceiptModal}>
             Fermer
           </Button>
+          {!receipt?.emecef?.code_mecef_dgi && (
+            <Button
+              variant="outline"
+              onClick={handleRetryEmecef}
+              isLoading={isIssuingEmecef}
+            >
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Certifier auprès de la DGI
+            </Button>
+          )}
           <Button
             onClick={handlePrintReceipt}
             isLoading={isPrinting}
