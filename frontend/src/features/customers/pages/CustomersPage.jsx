@@ -24,6 +24,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select.jsx'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/common/Toast'
+import { SearchSelect } from '@/components/common'
 import { useAuth } from '@/hooks/useAuth'
 import customersApi from '../api'
 import insuranceApi from '../../insurance/api'
@@ -558,26 +559,26 @@ const CustomersPage = () => {
               </div>
               {formData.is_insured && (
                 <div className="space-y-2 border rounded p-3">
-                  <Select
-                    value={formData.insurance_structure_id ? String(formData.insurance_structure_id) : 'none'}
-                    onValueChange={(value) => setFormData((f) => ({ ...f, insurance_structure_id: value === 'none' ? '' : value }))}
-                  >
-                    <SelectTrigger><SelectValue placeholder="Assureur (structure)…" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">Assureur (structure)…</SelectItem>
-                      {insuranceStructures.map((st) => <SelectItem key={st.id} value={String(st.id)}>{st.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={formData.employer_id ? String(formData.employer_id) : 'none'}
-                    onValueChange={(value) => setFormData((f) => ({ ...f, employer_id: value === 'none' ? '' : value }))}
-                  >
-                    <SelectTrigger><SelectValue placeholder="Employeur…" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">Employeur…</SelectItem>
-                      {employers.map((em) => <SelectItem key={em.id} value={String(em.id)}>{em.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <SearchSelect
+                    clientOnly
+                    value={formData.insurance_structure_id || ''}
+                    onChange={(value) => setFormData((f) => ({ ...f, insurance_structure_id: value || '' }))}
+                    fallbackOptions={insuranceStructures}
+                    mapOption={(structure) => ({ value: structure.id, label: structure.name })}
+                    entityLabel="Assureur"
+                    placeholder="Rechercher un assureur..."
+                    emptyLabel="Assureur (structure)…"
+                  />
+                  <SearchSelect
+                    clientOnly
+                    value={formData.employer_id || ''}
+                    onChange={(value) => setFormData((f) => ({ ...f, employer_id: value || '' }))}
+                    fallbackOptions={employers}
+                    mapOption={(employer) => ({ value: employer.id, label: employer.name })}
+                    entityLabel="Employeur"
+                    placeholder="Rechercher un employeur..."
+                    emptyLabel="Employeur…"
+                  />
                   <Input placeholder="N° contrat" value={formData.policy_number} onChange={(e) => setFormData((f) => ({ ...f, policy_number: e.target.value }))} />
                   <Input placeholder="N° adhérent" value={formData.member_number} onChange={(e) => setFormData((f) => ({ ...f, member_number: e.target.value }))} />
                   <Input type="number" min="0" max="100" placeholder="Taux de prise en charge %" value={formData.coverage_rate} onChange={(e) => setFormData((f) => ({ ...f, coverage_rate: e.target.value }))} />

@@ -8,6 +8,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 import { Textarea } from '@/components/ui/Textarea'
 import { Label } from '@/components/ui/label.jsx'
 import { useToast } from '@/components/common/Toast'
+import { SearchSelect } from '@/components/common'
 import api from '@/lib/api'
 import ordersApi from '../api'
 import { cn, formatDate } from '@/lib/utils'
@@ -269,21 +270,26 @@ function OrderFormPage() {
                   
                   <div className="space-y-2">
                     <Label htmlFor="supplier_id">Fournisseur *</Label>
-                    <Select
+                    <SearchSelect
+                      inputId="supplier_id"
+                      endpoint="/suppliers/"
+                      queryParam="search"
+                      responseKey="suppliers"
+                      extraParams={{ page_size: 20 }}
+                      limitParam={null}
                       value={order.supplier_id}
-                      onValueChange={(value) => handleChange('supplier_id', value)}
-                    >
-                      <SelectTrigger className={cn(errors.supplier_id && 'border-red-500')}>
-                        <SelectValue placeholder="Sélectionnez un fournisseur" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {suppliers.map(supplier => (
-                          <SelectItem key={supplier.id} value={String(supplier.id)}>
-                            {supplier.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      onChange={(value) => handleChange('supplier_id', value)}
+                      fallbackOptions={suppliers}
+                      mapOption={(supplier) => ({
+                        value: supplier.id,
+                        label: supplier.name,
+                        hint: supplier.email || supplier.phone,
+                      })}
+                      entityLabel="Fournisseur"
+                      placeholder="Rechercher un fournisseur..."
+                      emptyLabel="Sélectionnez un fournisseur"
+                      className={cn(errors.supplier_id && '[&_input]:border-red-500')}
+                    />
                     {errors.supplier_id && (
                       <p className="text-sm text-red-500">{errors.supplier_id}</p>
                     )}
@@ -392,21 +398,33 @@ function OrderFormPage() {
                       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
                         <div className="space-y-2">
                           <Label htmlFor={`item-product-${index}`}>Produit</Label>
-                          <Select
+                          <SearchSelect
+                            inputId={`item-product-${index}`}
+                            endpoint="/products/search"
+                            queryParam="query"
+                            responseKey="products"
+                            minQueryLength={1}
                             value={item.product_id}
-                            onValueChange={(value) => handleItemChange(index, 'product_id', value)}
-                          >
-                            <SelectTrigger>
-                              <SelectValue placeholder="Sélectionnez un produit" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {products.map(product => (
-                                <SelectItem key={product.id} value={String(product.id)}>
-                                  {product.name} ({product.code || product.barcode})
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                            onChange={(value) => handleItemChange(index, 'product_id', value)}
+                            fallbackOptions={products}
+                            mapOption={(product) => ({
+                              value: product.id,
+                              label: product.name,
+                              hint: product.code || product.barcode,
+                            })}
+                            onSelectOption={(option, raw) => {
+                              if (!raw || products.some((p) => String(p.id) === String(option.value))) return
+                              setProducts((prev) => [...prev, {
+                                id: option.value,
+                                name: option.label,
+                                code: option.hint,
+                                barcode: option.hint,
+                              }])
+                            }}
+                            entityLabel="Produit"
+                            placeholder="Rechercher un produit..."
+                            emptyLabel="Sélectionnez un produit"
+                          />
                         </div>
 
                         <div className="space-y-2">

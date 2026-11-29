@@ -354,42 +354,54 @@
 }
 
 .delivery-label-preview {
-  width: 240px;
-  min-height: 150px;
-  padding: 10px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 220px;
+  min-height: 128px;
+  padding: 6px;
   border: 1px dashed #9ca3af;
-  border-radius: 6px;
+  border-radius: 4px;
   background: #fff;
   color: #000;
   text-align: center;
+  overflow: hidden;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
 }
 
 .delivery-label-preview .delivery-label-pharmacy {
   margin: 0;
-  font-size: 11px;
+  font-size: 9px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
 }
 
 .delivery-label-preview .delivery-label-product {
-  margin: 3px 0 0;
-  font-size: 11px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 2px 0 0;
+  font-size: 10px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.1;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
 .delivery-label-preview .delivery-label-price {
-  margin: 3px 0;
-  font-size: 14px;
+  margin: 2px 0;
+  font-size: 13px;
   font-weight: 700;
+  line-height: 1;
 }
 
 .delivery-label-preview .delivery-label-barcode svg {
   display: block;
   max-width: 100%;
+  max-height: 24px;
   height: auto;
   margin: 0 auto;
 }
@@ -397,16 +409,16 @@
 .delivery-label-preview .delivery-label-barcode-text {
   margin: 0;
   font-family: monospace;
-  font-size: 10px;
+  font-size: 8px;
 }
 
 .delivery-label-preview .delivery-label-dates {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  margin-top: 4px;
-  font-size: 9px;
-  line-height: 1.2;
+  gap: 0;
+  margin-top: 2px;
+  font-size: 8px;
+  line-height: 1.05;
 }
 
 @media print {
@@ -426,9 +438,9 @@
     flex-direction: column;
     justify-content: space-between;
     overflow: hidden;
-    padding: 1.4mm;
-    border: 1px dashed #999;
-    border-radius: 1.5mm;
+    padding: 0.8mm;
+    border: 1px dashed #aaa;
+    border-radius: 1mm;
     text-align: center;
     page-break-inside: avoid;
     break-inside: avoid;
@@ -437,28 +449,32 @@
   #delivery-labels-print .delivery-label-pharmacy,
   #bulk-labels-print .delivery-label-pharmacy {
     margin: 0;
-    font-size: 1.05em;
+    font-size: 0.8em;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.02em;
-    line-height: 1.1;
+    letter-spacing: 0;
+    line-height: 1;
   }
 
   #delivery-labels-print .delivery-label-product,
   #bulk-labels-print .delivery-label-product {
-    margin: 0.6mm 0 0;
-    font-size: 0.95em;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    margin: 0.3mm 0 0;
+    font-size: 0.9em;
     font-weight: 600;
-    line-height: 1.15;
+    line-height: 1.05;
+    overflow: hidden;
     overflow-wrap: anywhere;
   }
 
   #delivery-labels-print .delivery-label-price,
   #bulk-labels-print .delivery-label-price {
-    margin: 0.6mm 0;
-    font-size: 1.2em;
+    margin: 0.3mm 0;
+    font-size: 1.25em;
     font-weight: 700;
-    line-height: 1.1;
+    line-height: 1;
   }
 
   #delivery-labels-print .delivery-label-barcode svg,
@@ -466,7 +482,7 @@
     display: block;
     width: 100%;
     max-width: 100%;
-    max-height: 11mm;
+    max-height: 8mm;
     height: auto;
     margin: 0 auto;
   }
@@ -475,17 +491,17 @@
   #bulk-labels-print .delivery-label-barcode-text {
     margin: 0;
     font-family: monospace;
-    font-size: 0.85em;
+    font-size: 0.75em;
   }
 
   #delivery-labels-print .delivery-label-dates,
   #bulk-labels-print .delivery-label-dates {
     display: flex;
     flex-direction: column;
-    gap: 0.3mm;
-    margin-top: 0.6mm;
-    font-size: 0.75em;
-    line-height: 1.15;
+    gap: 0;
+    margin-top: 0.3mm;
+    font-size: 0.72em;
+    line-height: 1.05;
   }
 
   #bulk-labels-print .delivery-label-bulk-tag {

@@ -2,6 +2,7 @@
 import { useNavigate } from 'react-router-dom'
 import { Shield, Plus, FileText, Printer, Receipt } from 'lucide-react'
 import { useToast } from '@/components/common/Toast'
+import { SearchSelect } from '@/components/common'
 import { useAuth } from '@/hooks/useAuth'
 import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
@@ -284,13 +285,17 @@ export default function InsurancePage() {
       {(tab === 'clients' || tab === 'sales' || tab === 'invoices' || tab === 'payments') && (
         <div className="min-w-[160px]">
           <Label>Assureur</Label>
-          <Select value={structureFilter} onValueChange={setStructureFilter}>
-            <SelectTrigger><SelectValue placeholder="Tous" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="">Tous</SelectItem>
-              {structures.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          <SearchSelect
+            clientOnly
+            className="w-56"
+            value={structureFilter || ''}
+            onChange={setStructureFilter}
+            fallbackOptions={structures}
+            mapOption={(structure) => ({ value: structure.id, label: structure.name })}
+            entityLabel="Assureur"
+            placeholder="Rechercher un assureur..."
+            emptyLabel="Tous les assureurs"
+          />
         </div>
       )}
       {(tab === 'sales' || tab === 'invoices') && (
@@ -486,10 +491,16 @@ export default function InsurancePage() {
                   <CardContent>
                     <form onSubmit={generateInvoice} className="grid grid-cols-1 gap-3 md:grid-cols-5">
                       <div><Label>Assureur</Label>
-                        <Select value={invoiceForm.insurance_structure_id} onValueChange={(v) => setInvoiceForm({ ...invoiceForm, insurance_structure_id: v })}>
-                          <SelectTrigger><SelectValue placeholder="Choisir" /></SelectTrigger>
-                          <SelectContent>{structures.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}</SelectContent>
-                        </Select>
+                        <SearchSelect
+                          clientOnly
+                          value={invoiceForm.insurance_structure_id || ''}
+                          onChange={(v) => setInvoiceForm((prev) => ({ ...prev, insurance_structure_id: v }))}
+                          fallbackOptions={structures}
+                          mapOption={(structure) => ({ value: structure.id, label: structure.name })}
+                          entityLabel="Assureur"
+                          placeholder="Rechercher un assureur..."
+                          emptyLabel="Choisir un assureur"
+                        />
                       </div>
                       <div><Label>Du</Label><Input type="date" required value={invoiceForm.period_start} onChange={(e) => setInvoiceForm({ ...invoiceForm, period_start: e.target.value })} /></div>
                       <div><Label>Au</Label><Input type="date" required value={invoiceForm.period_end} onChange={(e) => setInvoiceForm({ ...invoiceForm, period_end: e.target.value })} /></div>
@@ -537,10 +548,16 @@ export default function InsurancePage() {
                   <CardContent>
                     <form onSubmit={recordPayment} className="grid grid-cols-1 gap-3 md:grid-cols-6">
                       <div><Label>Assureur</Label>
-                        <Select value={paymentForm.insurance_structure_id} onValueChange={(v) => setPaymentForm({ ...paymentForm, insurance_structure_id: v })}>
-                          <SelectTrigger><SelectValue placeholder="Choisir" /></SelectTrigger>
-                          <SelectContent>{structures.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}</SelectContent>
-                        </Select>
+                        <SearchSelect
+                          clientOnly
+                          value={paymentForm.insurance_structure_id || ''}
+                          onChange={(v) => setPaymentForm((prev) => ({ ...prev, insurance_structure_id: v }))}
+                          fallbackOptions={structures}
+                          mapOption={(structure) => ({ value: structure.id, label: structure.name })}
+                          entityLabel="Assureur"
+                          placeholder="Rechercher un assureur..."
+                          emptyLabel="Choisir un assureur"
+                        />
                       </div>
                       <div><Label>Montant</Label><Input type="number" min="0" step="0.01" required value={paymentForm.amount} onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })} /></div>
                       <div><Label>Méthode</Label><Input value={paymentForm.method} onChange={(e) => setPaymentForm({ ...paymentForm, method: e.target.value })} placeholder="Chèque, virement…" /></div>

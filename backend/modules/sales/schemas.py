@@ -204,6 +204,11 @@ class SaleDetailResponse(SaleResponse):
     """Schema for detailed sale response"""
 
     items: List[SaleItemResponse] = Field(..., description="List of sale items")
+    prescription_id: Optional[int] = Field(None, description="Ordonnance liée")
+    prescription_number: Optional[str] = Field(None, description="Numéro d'ordonnance")
+    prescription_scan_path: Optional[str] = Field(
+        None, description="Scan de l'ordonnance liée"
+    )
 
 
 # Sale List Response Schema

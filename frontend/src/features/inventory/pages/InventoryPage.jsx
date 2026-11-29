@@ -6,6 +6,7 @@ import { useTable } from '@/hooks/useTable'
 import api from '@/lib/api'
 import inventoryApi from '../api'
 import { useToast } from '@/components/common/Toast'
+import { SearchSelect } from '@/components/common'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card.jsx'
 import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
@@ -41,6 +42,8 @@ function InventoryPage() {
   const [filterDateStart, setFilterDateStart] = useState('')
   const [filterDateEnd, setFilterDateEnd] = useState(new Date().toISOString().slice(0, 10))
   const [selectedBatch, setSelectedBatch] = useState(null)
+  const [selectedProduct, setSelectedProduct] = useState(null)
+  const [productLoading, setProductLoading] = useState(false)
   const [formData, setFormData] = useState({
     product_id: '',
     batch_number: '',
@@ -74,6 +77,12 @@ function InventoryPage() {
     isOpen: isDeleteModalOpen,
     onOpen: openDeleteModal,
     onClose: closeDeleteModal
+  } = useDisclosure()
+
+  const {
+    isOpen: isProductModalOpen,
+    onOpen: openProductModal,
+    onClose: closeProductModal
   } = useDisclosure()
 
   const statusOptions = [
@@ -238,6 +247,26 @@ function InventoryPage() {
       ...prev,
       [name]: value
     }))
+  }
+
+  // Fiche produit : lots, quantités et prix de vente.
+  const openProductDetails = async (productId) => {
+    if (!productId) return
+    setSelectedProduct(null)
+    setProductLoading(true)
+    openProductModal()
+    try {
+      const response = await api.get(`/products/${productId}`)
+      setSelectedProduct(response.data)
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Erreur',
+        message: 'Impossible de charger la fiche produit'
+      })
+    } finally {
+      setProductLoading(false)
+    }
   }
 
   // Handle form submission
@@ -778,7 +807,14 @@ th{background:#f2f2f2}
                       <TableRow key={batch.id}>
                         <TableCell>
                           <div className="flex flex-col">
-                            <span className="font-medium">{batch.product_name}</span>
+                            <button
+                              type="button"
+                              className="text-left font-medium text-primary-700 underline-offset-2 hover:underline dark:text-primary-300"
+                              onClick={() => openProductDetails(batch.product_id)}
+                              title="Voir les lots de ce produit"
+                            >
+                              {batch.product_name}
+                            </button>
                             {batch.product_barcode && (
                               <span className="text-xs text-gray-500 font-mono">
                                 {batch.product_barcode}
@@ -933,12 +969,22 @@ th{background:#f2f2f2}
                 <label className="text-sm font-medium">
                   Produit *
                 </label>
-                <Select
+                <SearchSelect
+                  endpoint="/products/search"
+                  queryParam="query"
+                  responseKey="products"
+                  minQueryLength={1}
                   value={formData.product_id}
                   onChange={(value) => handleSelectChange('product_id', value)}
-                  options={productOptions}
-                  placeholder="Sélectionnez un produit"
-                  required
+                  fallbackOptions={products}
+                  mapOption={(product) => ({
+                    value: product.id,
+                    label: product.name,
+                    hint: product.code || product.barcode,
+                  })}
+                  entityLabel="Produit"
+                  placeholder="Rechercher un produit..."
+                  emptyLabel="Sélectionnez un produit"
                 />
               </div>
               <div className="space-y-2">
@@ -1021,11 +1067,19 @@ th{background:#f2f2f2}
                 <label className="text-sm font-medium">
                   Fournisseur
                 </label>
-                <Select
+                <SearchSelect
+                  endpoint="/suppliers/"
+                  queryParam="search"
+                  responseKey="suppliers"
+                  extraParams={{ page_size: 20 }}
+                  limitParam={null}
                   value={formData.supplier_id}
                   onChange={(value) => handleSelectChange('supplier_id', value)}
-                  options={supplierOptions}
-                  placeholder="Sélectionnez un fournisseur"
+                  fallbackOptions={suppliers}
+                  mapOption={(supplier) => ({ value: supplier.id, label: supplier.name })}
+                  entityLabel="Fournisseur"
+                  placeholder="Rechercher un fournisseur..."
+                  emptyLabel="Aucun fournisseur"
                 />
               </div>
             </div>
@@ -1129,6 +1183,77 @@ th{background:#f2f2f2}
           <Button variant="outline" onClick={() => setIsHistoryOpen(false)}>
             Fermer
           </Button>
+        </ModalFooter>
+      </Modal>
+
+      {/* Fiche produit : tous ses lots */}
+      <Modal isOpen={isProductModalOpen} onClose={closeProductModal} size="xl">
+        <ModalHeader>
+          <div className="flex items-center gap-2">
+            <Package className="w-5 h-5 text-primary-600" />
+            <span>{selectedProduct?.name || 'Fiche produit'}</span>
+          </div>
+        </ModalHeader>
+        <ModalBody>
+          {productLoading ? (
+            <div className="space-y-2">
+              {[1, 2, 3].map((i) => <Skeleton key={i} className="h-10 w-full" />)}
+            </div>
+          ) : !selectedProduct ? (
+            <p className="py-6 text-center text-sm text-gray-500">Aucune fiche produit disponible.</p>
+          ) : (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 rounded-lg bg-gray-50 p-3 text-sm dark:bg-white/5 md:grid-cols-4">
+                <p><span className="text-gray-500">Code :</span> {selectedProduct.code || selectedProduct.barcode || '—'}</p>
+                <p><span className="text-gray-500">Catégorie :</span> {selectedProduct.category_name || '—'}</p>
+                <p><span className="text-gray-500">Prix catalogue :</span> {formatCurrency(selectedProduct.price || 0)}</p>
+                <p><span className="text-gray-500">Stock total :</span> {selectedProduct.current_stock ?? '—'} boîte(s)</p>
+              </div>
+
+              <div className="max-h-[55vh] overflow-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Lot</TableHead>
+                      <TableHead>Quantité</TableHead>
+                      <TableHead>Prix d'achat</TableHead>
+                      <TableHead>Prix de vente</TableHead>
+                      <TableHead>Péremption</TableHead>
+                      <TableHead>Emplacement</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(selectedProduct.batches || []).length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center text-sm text-gray-500">
+                          Aucun lot enregistré pour ce produit.
+                        </TableCell>
+                      </TableRow>
+                    ) : selectedProduct.batches.map((batch) => (
+                      <TableRow key={batch.id}>
+                        <TableCell className="font-mono text-xs">{batch.batch_number}</TableCell>
+                        <TableCell>
+                          <span>{batch.quantity} boîte(s)</span>
+                          {Number(batch.bulk_quantity || 0) > 0 && (
+                            <span className="block text-xs text-primary-600 dark:text-primary-400">
+                              + {batch.bulk_quantity} unité(s) vrac
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell>{formatCurrency(batch.cost_price || 0)}</TableCell>
+                        <TableCell className="font-semibold">{formatCurrency(batch.selling_price || 0)}</TableCell>
+                        <TableCell>{batch.expiry_date ? formatDate(batch.expiry_date) : '—'}</TableCell>
+                        <TableCell>{batch.location || '—'}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          )}
+        </ModalBody>
+        <ModalFooter>
+          <Button variant="outline" onClick={closeProductModal}>Fermer</Button>
         </ModalFooter>
       </Modal>
     </div>

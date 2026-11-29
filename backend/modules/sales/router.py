@@ -16,6 +16,7 @@ from ...core.config import settings
 from ...core.database import get_db
 from ...core.logging import get_logger
 from ...core.security import RBACUtils, get_current_user, get_current_user_with_role
+from ...models.patient import Employer
 from ...models.sale import Sale
 from ...models.user import User
 from .schemas import (
@@ -166,6 +167,31 @@ async def get_sale(
             detail="You can only view your own sales or have manager/admin privileges",
         )
 
+    # Les ventes créées avant la mise en place des snapshots ont ces champs
+    # vides. On les reconstitue à la lecture, sans réécrire l'historique.
+    customer = sale.customer
+    employer = None
+    if customer is not None and customer.employer_id:
+        employer = await db.get(Employer, customer.employer_id)
+
+    insurer_snapshot = sale.insurer_snapshot
+    if not insurer_snapshot:
+        if sale.insurance_structure is not None:
+            insurer_snapshot = sale.insurance_structure.name
+        elif sale.insurance_client is not None:
+            insurer_snapshot = sale.insurance_client.name
+
+    policy_number_snapshot = (
+        sale.policy_number_snapshot
+        or (sale.insurance_client.policy_number if sale.insurance_client else None)
+        or (customer.policy_number if customer else None)
+    )
+    member_number_snapshot = (
+        sale.member_number_snapshot
+        or getattr(sale.insurance_client, "member_number", None)
+        or (customer.member_number if customer else None)
+    )
+
     # Convert to detail response (construction explicite : les champs calculés
     # `user_name`, `item_count`, `total_items` ne sont pas des colonnes).
     detail_response = SaleDetailResponse(
@@ -189,12 +215,19 @@ async def get_sale(
         patient_amount=sale.patient_amount,
         has_preorder=sale.has_preorder,
         insured_customer_id=sale.insured_customer_id,
-        insured_customer_name=sale.insured_customer_name,
-        insurer_snapshot=sale.insurer_snapshot,
-        employer_snapshot=sale.employer_snapshot,
-        policy_number_snapshot=sale.policy_number_snapshot,
-        member_number_snapshot=sale.member_number_snapshot,
+        insured_customer_name=sale.insured_customer_name or (customer.name if customer else None),
+        insurer_snapshot=insurer_snapshot,
+        employer_snapshot=sale.employer_snapshot or (employer.name if employer else None),
+        policy_number_snapshot=policy_number_snapshot,
+        member_number_snapshot=member_number_snapshot,
         covered_categories_snapshot=sale.covered_categories_snapshot,
+        prescription_id=sale.prescription.id if sale.prescription else None,
+        prescription_number=(
+            sale.prescription.prescription_number if sale.prescription else None
+        ),
+        prescription_scan_path=(
+            sale.prescription.scan_path if sale.prescription else None
+        ),
         customer_name=sale.customer.name if sale.customer else None,
         user_name=sale.user.username if sale.user else "",
         is_pending=sale.is_pending,

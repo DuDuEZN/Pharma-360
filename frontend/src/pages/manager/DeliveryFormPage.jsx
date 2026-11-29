@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label.jsx'
 import { Alert } from '@/components/ui/Alert'
 import { Separator } from '@/components/ui/Separator'
 import { useToast } from '@/components/common/Toast'
+import { SearchSelect } from '@/components/common'
 import api from '@/lib/api'
 import { cn, formatDate } from '@/lib/utils'
 
@@ -219,8 +220,11 @@ function DeliveryFormPage() {
 
   // Sélection d'un produit : le code produit est toujours celui du produit
   // (lecture seule) ; les prix d'achat et de vente sont pré-remplis.
-  const handleSelectProduct = (index, productId) => {
-    const product = products.find(p => String(p.id) === String(productId))
+  const handleSelectProduct = (index, productId, rawProduct) => {
+    const product = rawProduct || products.find(p => String(p.id) === String(productId))
+    if (rawProduct && !products.some(p => String(p.id) === String(rawProduct.id))) {
+      setProducts(prev => [...prev, rawProduct])
+    }
     setDelivery(prev => ({
       ...prev,
       items: prev.items.map((item, i) =>
@@ -402,22 +406,21 @@ function DeliveryFormPage() {
                 {!id && availableOrders.length > 0 && (
                   <div className="space-y-2">
                     <Label htmlFor="order_id">Commande associée *</Label>
-                    <Select
+                    <SearchSelect
+                      inputId="order_id"
+                      clientOnly
                       value={delivery.order_id}
-                      onValueChange={handleSelectOrder}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Sélectionnez une commande confirmée" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="">Aucune</SelectItem>
-                        {availableOrders.map(order => (
-                          <SelectItem key={order.id} value={String(order.id)}>
-                            {order.reference} - {order.supplier_name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      onChange={handleSelectOrder}
+                      fallbackOptions={availableOrders}
+                      mapOption={(order) => ({
+                        value: order.id,
+                        label: `${order.reference} - ${order.supplier_name || ''}`.trim(),
+                        hint: order.order_date,
+                      })}
+                      entityLabel="Commande"
+                      placeholder="Rechercher une commande confirmée..."
+                      emptyLabel="Aucune commande"
+                    />
                     {errors.order_id && (
                       <p className="text-sm text-red-500">{errors.order_id}</p>
                     )}
@@ -441,21 +444,26 @@ function DeliveryFormPage() {
                   
                   <div className="space-y-2">
                     <Label htmlFor="supplier_id">Fournisseur *</Label>
-                    <Select
+                    <SearchSelect
+                      inputId="supplier_id"
+                      endpoint="/suppliers/"
+                      queryParam="search"
+                      responseKey="suppliers"
+                      extraParams={{ page_size: 20 }}
+                      limitParam={null}
                       value={delivery.supplier_id}
-                      onValueChange={(value) => handleChange('supplier_id', value)}
-                    >
-                      <SelectTrigger className={cn(errors.supplier_id && 'border-red-500')}>
-                        <SelectValue placeholder="Sélectionnez un fournisseur" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {suppliers.map(supplier => (
-                          <SelectItem key={supplier.id} value={String(supplier.id)}>
-                            {supplier.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      onChange={(value) => handleChange('supplier_id', value)}
+                      fallbackOptions={suppliers}
+                      mapOption={(supplier) => ({
+                        value: supplier.id,
+                        label: supplier.name,
+                        hint: supplier.email || supplier.phone,
+                      })}
+                      entityLabel="Fournisseur"
+                      placeholder="Rechercher un fournisseur..."
+                      emptyLabel="Sélectionnez un fournisseur"
+                      className={cn(errors.supplier_id && '[&_input]:border-red-500')}
+                    />
                     {errors.supplier_id && (
                       <p className="text-sm text-red-500">{errors.supplier_id}</p>
                     )}
@@ -569,21 +577,25 @@ function DeliveryFormPage() {
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
                         <div className="space-y-2">
                           <Label htmlFor={`item-product-${index}`}>Produit</Label>
-                          <Select
+                          <SearchSelect
+                            inputId={`item-product-${index}`}
+                            endpoint="/products/search"
+                            queryParam="query"
+                            responseKey="products"
+                            minQueryLength={1}
                             value={item.product_id}
-                            onValueChange={(value) => handleSelectProduct(index, value)}
-                          >
-                            <SelectTrigger>
-                              <SelectValue placeholder="Sélectionnez un produit" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {products.map(product => (
-                                <SelectItem key={product.id} value={String(product.id)}>
-                                  {product.name} ({product.code || product.barcode})
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                            onChange={(value) => handleItemChange(index, 'product_id', value)}
+                            onSelectOption={(option, raw) => handleSelectProduct(index, option.value, raw)}
+                            fallbackOptions={products}
+                            mapOption={(product) => ({
+                              value: product.id,
+                              label: product.name,
+                              hint: product.code || product.barcode,
+                            })}
+                            entityLabel="Produit"
+                            placeholder="Rechercher un produit..."
+                            emptyLabel="Sélectionnez un produit"
+                          />
                         </div>
                         
                         <div className="space-y-2">

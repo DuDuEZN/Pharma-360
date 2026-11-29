@@ -8,9 +8,8 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 /**
  * Formats d'étiquettes pris en charge.
  *
- * Le format par défaut est la planche A4 3 × 8 (24 étiquettes par page), le
- * plus courant. Les formats rouleau (imprimante thermique) restent
- * sélectionnables pour les imprimantes d'étiquettes dédiées.
+ * Le format par défaut est la planche A4 5 × 12 (60 étiquettes par page).
+ * Les formats rouleau (imprimante thermique) restent sélectionnables.
  */
 export const LABEL_FORMATS = [
   {
@@ -19,10 +18,11 @@ export const LABEL_FORMATS = [
     page: 'A4',
     pageMargin: '8mm 5mm',
     columns: 5,
-    gap: '2mm',
+    rows: 12,
+    gap: '1mm',
     width: '38mm',
-    height: '23mm',
-    fontSize: '7pt',
+    height: '22mm',
+    fontSize: '6pt',
     breakAfter: false,
   },
   {
@@ -31,6 +31,7 @@ export const LABEL_FORMATS = [
     page: 'A4',
     pageMargin: '10mm 4mm',
     columns: 3,
+    rows: 8,
     gap: '3mm',
     width: '70mm',
     height: '37mm',
@@ -43,6 +44,7 @@ export const LABEL_FORMATS = [
     page: 'A4',
     pageMargin: '10mm 8mm',
     columns: 2,
+    rows: 7,
     gap: '4mm',
     width: '95mm',
     height: '38mm',
@@ -55,6 +57,7 @@ export const LABEL_FORMATS = [
     page: '50mm 30mm',
     pageMargin: '0',
     columns: 1,
+    rows: 1,
     gap: '0',
     width: '50mm',
     height: '30mm',
@@ -67,6 +70,7 @@ export const LABEL_FORMATS = [
     page: '40mm 25mm',
     pageMargin: '0',
     columns: 1,
+    rows: 1,
     gap: '0',
     width: '40mm',
     height: '25mm',
@@ -75,7 +79,7 @@ export const LABEL_FORMATS = [
   },
 ]
 
-export const DEFAULT_LABEL_FORMAT = 'a4_3x8'
+export const DEFAULT_LABEL_FORMAT = 'a4_5x12'
 
 export function getLabelFormat(formatId) {
   return (
@@ -89,27 +93,38 @@ export function getLabelFormat(formatId) {
  * est adaptée au format choisi (planche A4 ou rouleau).
  */
 function buildPrintCss(rootId, format) {
+  const rows = format.rows || 1
   const breakRule = format.breakAfter
     ? `#${rootId} .delivery-label { break-after: page; page-break-after: always; }`
-    : ''
+    : `#${rootId} .label-sheet-page { break-after: page; page-break-after: always; }
+       #${rootId} .label-sheet-page:last-child { break-after: auto; page-break-after: auto; }`
   return `
     @page { size: ${format.page}; margin: ${format.pageMargin}; }
     body.printing-labels #${rootId} {
-      display: grid !important;
-      grid-template-columns: repeat(${format.columns}, ${format.width});
-      gap: ${format.gap};
-      align-content: start;
-      justify-content: start;
+      display: block !important;
       padding: 0;
       margin: 0;
       background: #fff;
       color: #000;
     }
+    #${rootId} .label-sheet-page {
+      display: grid !important;
+      grid-template-columns: repeat(${format.columns}, ${format.width});
+      grid-template-rows: repeat(${rows}, ${format.height});
+      grid-auto-rows: ${format.height};
+      column-gap: ${format.gap};
+      row-gap: ${format.gap};
+      align-content: start;
+      justify-content: start;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }
     #${rootId} .delivery-label {
+      box-sizing: border-box;
       width: ${format.width};
       height: ${format.height};
       font-size: ${format.fontSize};
-      padding: 1.4mm;
+      padding: 0.8mm;
       overflow: hidden;
     }
     ${breakRule}
@@ -167,6 +182,16 @@ export function LabelPrintSheet({
 }) {
   const format = getLabelFormat(formatId)
   const [isPrinting, setIsPrinting] = useState(false)
+
+  // Regroupement explicite en feuilles : CSS Grid ne se pagine pas de façon
+  // fiable sur les navigateurs. Chaque feuille contient au plus 5 × 12 = 60
+  // étiquettes avec le format A4 par défaut.
+  const printNodes = React.Children.toArray(renderPrint())
+  const labelsPerPage = format.columns * (format.rows || 1)
+  const printPages = []
+  for (let index = 0; index < printNodes.length; index += labelsPerPage) {
+    printPages.push(printNodes.slice(index, index + labelsPerPage))
+  }
 
   useEffect(() => {
     const cleanup = () => document.body.classList.remove('printing-labels')
@@ -233,7 +258,11 @@ export function LabelPrintSheet({
       </div>
 
       <div id={rootId} className="delivery-labels-print">
-        {renderPrint()}
+        {printPages.map((page, pageIndex) => (
+          <div className="label-sheet-page" key={pageIndex}>
+            {page}
+          </div>
+        ))}
       </div>
     </>,
     document.body

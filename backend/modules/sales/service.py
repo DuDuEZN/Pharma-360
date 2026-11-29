@@ -1048,6 +1048,9 @@ class SaleService:
             .options(
                 selectinload(Sale.user),
                 selectinload(Sale.customer),
+                selectinload(Sale.insurance_structure),
+                selectinload(Sale.insurance_client),
+                selectinload(Sale.prescription),
                 selectinload(Sale.items).selectinload(SaleItem.product),
                 selectinload(Sale.items).selectinload(SaleItem.batch),
             )

@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/Textarea'
 import { Switch } from '@/components/ui/Switch'
 import { Label } from '@/components/ui/label.jsx'
 import { useToast } from '@/components/common/Toast'
+import { SearchSelect } from '@/components/common'
 import api from '@/lib/api'
 import catalogApi from '../api'
 import { cn, formatCurrency } from '@/lib/utils'
@@ -364,23 +365,22 @@ function ProductFormPage() {
                       {/* Supplier */}
                       <div className="space-y-2">
                         <Label htmlFor="supplier_id">Fournisseur (Optionnel)</Label>
-                        <Select
-                          name="supplier_id"
-                          value={product.supplier_id}
-                          onValueChange={(value) => handleChange({ target: { name: 'supplier_id', value } })}
+                        <SearchSelect
+                          inputId="supplier_id"
+                          endpoint="/suppliers/"
+                          queryParam="search"
+                          responseKey="suppliers"
+                          extraParams={{ page_size: 20 }}
+                          limitParam={null}
+                          value={product.supplier_id || ''}
+                          onChange={(value) => handleChange({ target: { name: 'supplier_id', value } })}
+                          fallbackOptions={suppliers}
+                          mapOption={(supplier) => ({ value: supplier.id, label: supplier.name })}
+                          entityLabel="Fournisseur"
+                          placeholder="Rechercher un fournisseur..."
+                          emptyLabel="Aucun fournisseur"
                           disabled={isSubmitting}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="Sélectionnez un fournisseur" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {suppliers.map((sup) => (
-                              <SelectItem key={sup.id} value={sup.id.toString()}>
-                                {sup.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        />
                       </div>
 
                       {/* Unit */}

@@ -8,6 +8,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table.jsx'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { downloadScan, isImageScan, scanUrl } from '@/lib/files'
 import salesApi from '../api'
 
 const number = (value) => Number(value || 0)
@@ -60,14 +61,6 @@ export default function SaleDetailsModal({ open, saleId, onClose }) {
     : hasPreorder
       ? 'Précommande'
       : 'Vente'
-  const coveredCategories = sale?.covered_categories_snapshot
-    ? String(sale.covered_categories_snapshot)
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean)
-      .join(', ')
-    : 'Toutes les catégories'
-
   return (
     <Dialog open onOpenChange={(value) => !value && onClose?.()}>
       <DialogContent className="max-h-[85vh] max-w-4xl overflow-y-auto">
@@ -107,7 +100,6 @@ export default function SaleDetailsModal({ open, saleId, onClose }) {
                   <p><strong>Employeur :</strong> {sale.employer_snapshot || '-'}</p>
                   <p><strong>Police :</strong> {sale.policy_number_snapshot || '-'}</p>
                   <p><strong>Adhérent :</strong> {sale.member_number_snapshot || '-'}</p>
-                  <p><strong>Catégories couvertes :</strong> {coveredCategories}</p>
                 </>
               )}
               {sale.payment_method && (
@@ -121,6 +113,40 @@ export default function SaleDetailsModal({ open, saleId, onClose }) {
             {sale.notes && (
               <div className="rounded-lg bg-black/[0.03] p-2 dark:bg-white/[0.05]">
                 <strong>Notes :</strong> {sale.notes}
+              </div>
+            )}
+
+            {sale.prescription_scan_path && (
+              <div className="space-y-2 rounded-lg border border-black/[0.08] p-3 dark:border-white/10">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong>
+                    Ordonnance {sale.prescription_number || ''}
+                  </strong>
+                  <div className="flex gap-2">
+                    <a
+                      href={scanUrl(sale.prescription_scan_path)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-sm font-medium text-primary-600 underline-offset-2 hover:underline dark:text-primary-300"
+                    >
+                      Voir le scan
+                    </a>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => downloadScan(sale.prescription_scan_path, sale.prescription_number || 'ordonnance')}
+                    >
+                      Télécharger
+                    </Button>
+                  </div>
+                </div>
+                {isImageScan(sale.prescription_scan_path) && (
+                  <img
+                    src={scanUrl(sale.prescription_scan_path)}
+                    alt="Scan de l'ordonnance"
+                    className="max-h-64 w-full rounded border border-black/10 object-contain dark:border-white/10"
+                  />
+                )}
               </div>
             )}
 

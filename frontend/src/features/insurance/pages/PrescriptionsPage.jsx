@@ -23,6 +23,7 @@ import {
 import prescriptionsApi from '../prescriptionsApi'
 import { SaleDetailsModal } from '@/features/sales'
 import { formatDate } from '@/lib/utils'
+import { downloadScan } from '@/lib/files'
 
 const PAGE_SIZE = 20
 
@@ -534,6 +535,15 @@ export default function PrescriptionsPage() {
                     target="_blank" rel="noreferrer"
                     className="text-primary-600 underline"
                   >Ouvrir le scan</a>
+                  {' · '}
+                  <button
+                    type="button"
+                    onClick={() => downloadScan(detail.scan_path, detail.prescription_number || 'ordonnance')}
+                    className="inline-flex items-center gap-1 text-primary-600 underline-offset-2 hover:underline dark:text-primary-300"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Télécharger
+                  </button>
                   {/\.(png|jpe?g|webp|gif)(\?|$)/i.test(detail.scan_path) && (
                     <img
                       src={scanUrl(detail.scan_path)}

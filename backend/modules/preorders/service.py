@@ -355,7 +355,10 @@ class PreorderService:
             Movement(
                 type="sale",
                 reference_id=row.sale_id or row.id,
-                reference_type="preorder",
+                # Contrainte DB movements_reference_type_check :
+                # ('batch', 'sale', 'return', 'invoice'). Une remise de
+                # précommande est une sortie de stock liée à la vente.
+                reference_type="sale",
                 product_id=row.product_id,
                 batch_id=batch.id,
                 old_quantity=old_quantity,

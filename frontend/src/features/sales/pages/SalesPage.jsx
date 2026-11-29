@@ -25,6 +25,7 @@ import { useDisclosure } from '@/hooks/useDisclosure'
 import api from '@/lib/api'
 import salesApi from '../api'
 import { useToast } from '@/components/common/Toast'
+import { SearchSelect } from '@/components/common'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card.jsx'
 import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
@@ -1077,23 +1078,23 @@ function SalesPage() {
                       Créer / modifier un client
                     </a>
                   </div>
-                  <Select
-                    value={selectedInsured ? String(selectedInsured.id) : 'none'}
-                    onValueChange={(value) => {
-                      const found = insuredClients.find((c) => String(c.id) === value)
+                  <SearchSelect
+                    clientOnly
+                    value={selectedInsured ? String(selectedInsured.id) : ''}
+                    onChange={(value) => {
+                      const found = insuredClients.find((c) => String(c.id) === String(value))
                       setSelectedInsured(found || null)
                     }}
-                  >
-                    <SelectTrigger><SelectValue placeholder="Sélectionner un client assuré…" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">Sélectionner un client assuré…</SelectItem>
-                      {insuredClients.map((client) => (
-                        <SelectItem key={client.id} value={String(client.id)}>
-                          {client.name} — {client.structure_name || 'assureur'} ({client.coverage_rate}%)
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    fallbackOptions={insuredClients}
+                    mapOption={(client) => ({
+                      value: client.id,
+                      label: `${client.name} — ${client.structure_name || 'assureur'} (${client.coverage_rate}%)`,
+                      hint: client.phone,
+                    })}
+                    entityLabel="Client assuré"
+                    placeholder="Rechercher un client assuré..."
+                    emptyLabel="Sélectionner un client assuré…"
+                  />
                   {selectedInsured && (
                     <div className="rounded-xl border border-black/[0.08] p-3 text-xs text-secondary-500">
                       Assureur : {selectedInsured.structure_name || '-'} · Employeur : {selectedInsured.employer_name || '-'} · Police : {selectedInsured.policy_number || '-'} · Adhérent : {selectedInsured.member_number || '-'} · Taux : {selectedInsured.coverage_rate}%

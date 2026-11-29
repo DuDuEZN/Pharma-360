@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { ShoppingCart, Plus, Search, Eye, Edit, Trash2, Package, Calendar, DollarSign, CheckCircle, XCircle, Clock, Filter, Download, FileText } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card.jsx'
@@ -10,6 +10,7 @@ import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/Modal'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/common/Toast'
+import { SearchSelect } from '@/components/common'
 import { useAuth } from '@/hooks/useAuth'
 import api from '@/lib/api'
 import ordersApi from '../api'
@@ -23,6 +24,7 @@ function OrdersPage() {
   const [suppliers, setSuppliers] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [supplierFilter, setSupplierFilter] = useState('all')
   const [selectedOrder, setSelectedOrder] = useState(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const { addToast } = useToast()
@@ -75,6 +77,13 @@ function OrdersPage() {
     partial: 'Partiel',
   }
 
+  const filteredOrders = useMemo(
+    () => supplierFilter === 'all'
+      ? orders
+      : orders.filter((order) => String(order.supplier_id) === String(supplierFilter)),
+    [orders, supplierFilter]
+  )
+
   const {
     paginatedData: paginatedOrders,
     handleSearch,
@@ -83,7 +92,7 @@ function OrdersPage() {
     totalPages,
     currentPage,
     pageSize
-  } = useTable(orders, {
+  } = useTable(filteredOrders, {
     searchKeys: ['supplier_name', 'reference', 'status'],
     initialPageSize: 10
   })
@@ -97,7 +106,7 @@ function OrdersPage() {
 
   useEffect(() => {
     handleSearch()
-  }, [debouncedSearch, statusFilter])
+  }, [debouncedSearch, statusFilter, supplierFilter])
 
   const fetchOrders = async () => {
     try {
@@ -280,19 +289,20 @@ function OrdersPage() {
               </SelectContent>
             </Select>
             
-            <Select>
-              <SelectTrigger>
-                <SelectValue placeholder="Filtrer par fournisseur" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Tous les fournisseurs</SelectItem>
-                {suppliers.map((supplier) => (
-                  <SelectItem key={supplier.id} value={supplier.id.toString()}>
-                    {supplier.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SearchSelect
+              endpoint="/suppliers/"
+              queryParam="search"
+              responseKey="suppliers"
+              extraParams={{ page_size: 20 }}
+              limitParam={null}
+              value={supplierFilter}
+              onChange={setSupplierFilter}
+              fallbackOptions={suppliers}
+              mapOption={(supplier) => ({ value: supplier.id, label: supplier.name })}
+              entityLabel="Fournisseur"
+              placeholder="Rechercher un fournisseur..."
+              emptyLabel="Tous les fournisseurs"
+            />
           </div>
         </CardContent>
       </Card>

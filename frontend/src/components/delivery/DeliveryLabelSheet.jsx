@@ -71,7 +71,15 @@ function DeliveryLabelSheet({ delivery, onDone }) {
     // Le code-barres du lot est fourni par la validation de la livraison
     // (code racine + numéro de lot). À défaut, on retombe sur le produit.
     const barcode = item.barcode || item.product_barcode || ''
-    const price = Number(item.product_price ?? item.unit_price ?? 0)
+    // Le prix de vente saisi à la livraison est celui du lot créé lors de la
+    // validation : c'est lui qui doit apparaître sur l'étiquette. Pour un
+    // produit vendu en vrac, l'étiquette unitaire porte le prix du vrac.
+    const price = Number(
+      (item.is_bulk && item.bulk_price ? item.bulk_price : item.selling_price)
+      ?? item.product_price
+      ?? item.unit_price
+      ?? 0
+    )
 
     return (
       <div

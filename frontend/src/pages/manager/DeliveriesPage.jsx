@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { Truck, Plus, Search, Eye, Check, X, Package, Calendar, Clock, Filter, Download, FileText, Edit, Trash2 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card.jsx'
@@ -10,6 +10,7 @@ import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/ui/Modal'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/common/Toast'
+import { SearchSelect } from '@/components/common'
 import { useAuth } from '@/hooks/useAuth'
 import api from '@/lib/api'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
@@ -23,6 +24,7 @@ function DeliveriesPage() {
   const [suppliers, setSuppliers] = useState([])
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [supplierFilter, setSupplierFilter] = useState('all')
   const [selectedDelivery, setSelectedDelivery] = useState(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [printDelivery, setPrintDelivery] = useState(null)
@@ -63,6 +65,13 @@ function DeliveriesPage() {
     cancelled: 'Annulé',
   }
 
+  const filteredDeliveries = useMemo(
+    () => supplierFilter === 'all'
+      ? deliveries
+      : deliveries.filter((delivery) => String(delivery.supplier_id) === String(supplierFilter)),
+    [deliveries, supplierFilter]
+  )
+
   const {
     paginatedData: paginatedDeliveries,
     handleSearch,
@@ -71,7 +80,7 @@ function DeliveriesPage() {
     totalPages,
     currentPage,
     pageSize
-  } = useTable(deliveries, {
+  } = useTable(filteredDeliveries, {
     searchKeys: ['supplier_name', 'reference', 'status', 'tracking_number'],
     initialPageSize: 10
   })
@@ -85,7 +94,7 @@ function DeliveriesPage() {
 
   useEffect(() => {
     handleSearch()
-  }, [debouncedSearch, statusFilter])
+  }, [debouncedSearch, statusFilter, supplierFilter])
 
   const fetchDeliveries = async () => {
     try {
@@ -346,19 +355,20 @@ function DeliveriesPage() {
               </SelectContent>
             </Select>
             
-            <Select>
-              <SelectTrigger>
-                <SelectValue placeholder="Filtrer par fournisseur" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Tous les fournisseurs</SelectItem>
-                {suppliers.map((supplier) => (
-                  <SelectItem key={supplier.id} value={supplier.id.toString()}>
-                    {supplier.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SearchSelect
+              endpoint="/suppliers/"
+              queryParam="search"
+              responseKey="suppliers"
+              extraParams={{ page_size: 20 }}
+              limitParam={null}
+              value={supplierFilter}
+              onChange={setSupplierFilter}
+              fallbackOptions={suppliers}
+              mapOption={(supplier) => ({ value: supplier.id, label: supplier.name })}
+              entityLabel="Fournisseur"
+              placeholder="Rechercher un fournisseur..."
+              emptyLabel="Tous les fournisseurs"
+            />
           </div>
         </CardContent>
       </Card>
