@@ -93,6 +93,7 @@ export default function PreordersPage() {
               {found.status === 'DISPONIBLE' && (
                 <Button size="sm" onClick={() => deliver(found.id)}>Remettre au client</Button>
               )}
+              <Button size="sm" variant="outline" onClick={() => window.open('/api/v1/preorders/'+found.id+'/receipt','_blank')}>Imprimer second recu</Button>
             </div>
           )}
 
