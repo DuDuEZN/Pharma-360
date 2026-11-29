@@ -14,7 +14,6 @@ class InsuranceStructureBase(BaseModel):
     phone: Optional[str] = Field(None, max_length=30)
     email: Optional[str] = Field(None, max_length=120)
     address: Optional[str] = None
-    default_rate: Decimal = Field(default=0, ge=0, le=100)
     is_active: bool = True
 
 
@@ -29,7 +28,6 @@ class InsuranceStructureUpdate(BaseModel):
     phone: Optional[str] = Field(None, max_length=30)
     email: Optional[str] = Field(None, max_length=120)
     address: Optional[str] = None
-    default_rate: Optional[Decimal] = Field(None, ge=0, le=100)
     is_active: Optional[bool] = None
 
 

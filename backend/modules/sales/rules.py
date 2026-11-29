@@ -226,6 +226,71 @@ def aggregate_sale(pricings: Iterable[LinePricing], discount=0) -> SaleTotals:
     )
 
 
+@dataclass(frozen=True)
+class ProratedLineAmounts:
+    """Montants d'une ligne après proratisation de la remise."""
+
+    subtotal: Decimal
+    tax_amount: Decimal
+    total: Decimal
+    insurance_amount: Decimal
+    patient_amount: Decimal
+
+
+def _line_value(line, name: str) -> Decimal:
+    if isinstance(line, Mapping):
+        return as_decimal(line.get(name))
+    return as_decimal(getattr(line, name, None))
+
+
+def prorate_line_amounts(
+    lines: Iterable, totals: SaleTotals
+) -> list[ProratedLineAmounts]:
+    """Répartit la remise sur chaque ligne sans perdre les centimes.
+
+    La dernière ligne absorbe l'écart d'arrondi afin que la somme des lignes
+    soit exactement égale aux totaux calculés par :func:`aggregate_sale`.
+    """
+    items = list(lines)
+    if not items:
+        return []
+
+    ratio = totals.ratio
+    targets = (
+        ("total", totals.total),
+        ("subtotal", money(totals.subtotal - totals.discount)),
+        ("tax_amount", totals.tax_amount),
+        ("insurance_amount", totals.insurance_amount),
+    )
+    allocated = {name: ZERO for name, _ in targets}
+    prorated: list[ProratedLineAmounts] = []
+
+    for index, line in enumerate(items):
+        values: dict[str, Decimal] = {}
+        for name, target in targets:
+            if index == len(items) - 1:
+                value = money(target - allocated[name])
+            else:
+                value = money(_line_value(line, name) * ratio)
+            value = max(ZERO, value)
+            if name == "insurance_amount":
+                value = min(value, values["total"])
+            values[name] = value
+            allocated[name] = money(allocated[name] + value)
+
+        prorated.append(
+            ProratedLineAmounts(
+                subtotal=values["subtotal"],
+                tax_amount=values["tax_amount"],
+                total=values["total"],
+                insurance_amount=values["insurance_amount"],
+                patient_amount=money(values["total"] - values["insurance_amount"]),
+            )
+        )
+
+    return prorated
+
+
 def requires_prescription(products: Iterable) -> bool:
     """Vrai dès qu'un produit du panier exige une ordonnance."""
     return any(bool(getattr(product, "requires_prescription", False)) for product in products)

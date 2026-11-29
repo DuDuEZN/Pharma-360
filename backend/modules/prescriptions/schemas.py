@@ -67,8 +67,14 @@ class PrescriptionListResponse(BaseModel):
     page_size: int = 20
 
 
+class AutocompleteItem(BaseModel):
+    value: str
+    registration: Optional[str] = None
+    prescriber_name: Optional[str] = None
+
+
 class AutocompleteResponse(BaseModel):
-    items: list[str] = Field(default_factory=list)
+    items: list[AutocompleteItem] = Field(default_factory=list)
 
 
 class PatientBase(BaseModel):

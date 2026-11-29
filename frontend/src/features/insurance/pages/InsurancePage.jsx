@@ -27,7 +27,7 @@ const TABS = [
 
 const EMPTY_STRUCTURE = {
   name: '', code: '', contact: '', phone: '', email: '', address: '',
-  default_rate: 0, is_active: true,
+  is_active: true,
 }
 const EMPTY_EMPLOYER = { name: '', address: '', phone: '', email: '', notes: '' }
 
@@ -155,7 +155,7 @@ export default function InsurancePage() {
     setDialog({ kind, id: item?.id || null })
     setForm(
       item
-        ? { ...item, default_rate: Number(item.default_rate || 0) }
+        ? { ...item }
         : kind === 'structure' ? { ...EMPTY_STRUCTURE } : { ...EMPTY_EMPLOYER }
     )
   }
@@ -353,12 +353,11 @@ export default function InsurancePage() {
                 {canManage && <Button size="sm" onClick={() => openDialog('structure')}><Plus className="mr-1 h-4 w-4" />Ajouter</Button>}
               </div>
               <Table>
-                <TableHeader><TableRow><TableHead>Nom</TableHead><TableHead>Code</TableHead><TableHead>Taux défaut</TableHead><TableHead>Contact</TableHead><TableHead>Statut</TableHead><TableHead /></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>Nom</TableHead><TableHead>Code</TableHead><TableHead>Contact</TableHead><TableHead>Statut</TableHead><TableHead /></TableRow></TableHeader>
                 <TableBody>
                   {structures.map((s) => (
                     <TableRow key={s.id}>
                       <TableCell>{s.name}</TableCell><TableCell>{s.code || '-'}</TableCell>
-                      <TableCell>{Number(s.default_rate || 0)}%</TableCell>
                       <TableCell>{s.contact || s.phone || '-'}</TableCell>
                       <TableCell><Badge variant={s.is_active ? 'success' : 'secondary'}>{s.is_active ? 'Actif' : 'Inactif'}</Badge></TableCell>
                       <TableCell className="text-right">
@@ -566,10 +565,7 @@ export default function InsurancePage() {
                 <div><Label>Nom *</Label><Input required value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
                 {dialog.kind === 'structure' ? (
                   <>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div><Label>Code</Label><Input value={form.code || ''} onChange={(e) => setForm({ ...form, code: e.target.value })} /></div>
-                      <div><Label>Taux par défaut (%)</Label><Input type="number" min="0" max="100" value={form.default_rate || 0} onChange={(e) => setForm({ ...form, default_rate: e.target.value })} /></div>
-                    </div>
+                    <div><Label>Code</Label><Input value={form.code || ''} onChange={(e) => setForm({ ...form, code: e.target.value })} /></div>
                     <div><Label>Contact</Label><Input value={form.contact || ''} onChange={(e) => setForm({ ...form, contact: e.target.value })} /></div>
                     <div className="grid grid-cols-2 gap-3">
                       <div><Label>Téléphone</Label><Input value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>

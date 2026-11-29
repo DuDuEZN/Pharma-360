@@ -25,6 +25,15 @@ import { formatDate } from '@/lib/utils'
 
 const PAGE_SIZE = 20
 
+const normalizeAutocomplete = (items) =>
+  (items || [])
+    .map((item) =>
+      typeof item === 'string'
+        ? { value: item, registration: null }
+        : { value: String(item?.value || ''), registration: item?.registration ? String(item.registration) : null }
+    )
+    .filter((item) => item.value)
+
 const EMPTY_PATIENT = {
   name: '', phone: '', address: '', birth_date: '', relation_type: '', notes: '',
 }
@@ -120,8 +129,8 @@ export default function PrescriptionsPage() {
         prescriptionsApi.autocomplete('prescriber', '', 50),
         prescriptionsApi.autocomplete('structure', '', 50),
       ])
-      setPrescribers(prescribersRes.data?.items || [])
-      setStructures(structuresRes.data?.items || [])
+      setPrescribers(normalizeAutocomplete(prescribersRes.data?.items))
+      setStructures(normalizeAutocomplete(structuresRes.data?.items))
     } catch (error) {
       showError(error, 'Chargement des référentiels impossible')
     }
@@ -435,7 +444,17 @@ export default function PrescriptionsPage() {
                     Saisis depuis la Vente, alimentés par l'historique des ordonnances.
                   </p>
                   <ul className="max-h-80 space-y-1 overflow-auto text-sm">
-                    {prescribers.map((name) => <li key={name} className="border-b py-1">{name}</li>)}
+                    {prescribers.map((item, index) => (
+                      <li
+                        key={`${item.value}-${item.registration || index}`}
+                        className="border-b py-1"
+                      >
+                        {item.value}
+                        {item.registration && (
+                          <span className="text-gray-500"> — n° {item.registration}</span>
+                        )}
+                      </li>
+                    ))}
                     {prescribers.length === 0 && <li className="text-gray-500">Aucun prescripteur.</li>}
                   </ul>
                 </CardContent>
@@ -449,7 +468,9 @@ export default function PrescriptionsPage() {
                     Saisies depuis la Vente, alimentées par l'historique des ordonnances.
                   </p>
                   <ul className="max-h-80 space-y-1 overflow-auto text-sm">
-                    {structures.map((name) => <li key={name} className="border-b py-1">{name}</li>)}
+                    {structures.map((item, index) => (
+                      <li key={`${item.value}-${index}`} className="border-b py-1">{item.value}</li>
+                    ))}
                     {structures.length === 0 && <li className="text-gray-500">Aucune structure.</li>}
                   </ul>
                 </CardContent>

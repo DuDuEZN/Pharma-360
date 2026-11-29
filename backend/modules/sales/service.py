@@ -233,12 +233,6 @@ class SaleService:
                 )
             if not rate_explicit:
                 coverage_rate = rules.normalize_rate(insurance_client.coverage_rate)
-        elif (
-            insurance_structure is not None
-            and not rate_explicit
-            and insured_customer is None
-        ):
-            coverage_rate = rules.normalize_rate(insurance_structure.default_rate)
 
         if insurance_mode and insurance_structure is None:
             errors.append(
@@ -853,12 +847,14 @@ class SaleService:
         new_sale.insurance_rate = float(coverage_rate) if insurance_mode else 0.0
 
         # Traçabilité ligne par ligne après proratisation de la remise.
-        for sale_item, pricing in pricing_records:
-            line_insurance = rules.money(pricing.insurance_amount * totals.ratio)
-            sale_item.insurance_amount = float(line_insurance)
-            sale_item.patient_amount = float(
-                rules.money(pricing.total - line_insurance)
-            )
+        prorated_lines = rules.prorate_line_amounts(
+            [pricing for _, pricing in pricing_records], totals
+        )
+        for (sale_item, _), amounts in zip(pricing_records, prorated_lines):
+            sale_item.total_price = float(amounts.subtotal)
+            sale_item.tax_amount = float(amounts.tax_amount)
+            sale_item.insurance_amount = float(amounts.insurance_amount)
+            sale_item.patient_amount = float(amounts.patient_amount)
 
         await db.flush()
         await db.refresh(new_sale)
@@ -1020,6 +1016,14 @@ class SaleService:
             )
 
         totals = rules.aggregate_sale(pricings, discount=data.discount or 0)
+        for line, amounts in zip(
+            lines, rules.prorate_line_amounts(pricings, totals)
+        ):
+            line.subtotal = amounts.subtotal
+            line.tax_amount = amounts.tax_amount
+            line.total = amounts.total
+            line.insurance_amount = amounts.insurance_amount
+            line.patient_amount = amounts.patient_amount
         return QuoteResponse(
             insurance_mode=insurance_mode,
             insured_customer_id=insured_customer.id if insured_customer else None,

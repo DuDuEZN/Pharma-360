@@ -46,6 +46,19 @@ import { cn, formatCurrency, formatDate } from '@/lib/utils'
  * - Ajout de produits par recherche ou scan (aucune liste complète affichée).
  * - Panier avec remise (% ou montant fixe) et bouton « Vider ».
  */
+const normalizeAutocomplete = (items) =>
+  (items || [])
+    .map((item) =>
+      typeof item === 'string'
+        ? { value: item, registration: null, prescriber_name: null }
+        : {
+            value: String(item?.value || ''),
+            registration: item?.registration ? String(item.registration) : null,
+            prescriber_name: item?.prescriber_name ? String(item.prescriber_name) : null,
+          }
+    )
+    .filter((item) => item.value)
+
 function SalesPage() {
   const { user } = useAuth()
   const { addToast } = useToast()
@@ -169,8 +182,8 @@ function SalesPage() {
           }),
         ])
         if (!cancelled) {
-          setPrescriberSuggestions(byPrescriber.data?.items || [])
-          setStructureSuggestions(byStructure.data?.items || [])
+          setPrescriberSuggestions(normalizeAutocomplete(byPrescriber.data?.items))
+          setStructureSuggestions(normalizeAutocomplete(byStructure.data?.items))
         }
       } catch (e) {
         if (!cancelled) {
@@ -908,10 +921,29 @@ function SalesPage() {
                         list="prescriber-suggestions"
                         placeholder="Nom du prescripteur"
                         value={prescriptionForm.prescriber_name}
-                        onChange={(e) => setPrescriptionForm({ ...prescriptionForm, prescriber_name: e.target.value })}
+                        onChange={(e) => {
+                          const value = e.target.value
+                          const match = prescriberSuggestions.find(
+                            (item) =>
+                              item.value === value ||
+                              item.prescriber_name === value
+                          )
+                          setPrescriptionForm((form) => ({
+                            ...form,
+                            prescriber_name: value,
+                            prescriber_registration:
+                              match?.registration || form.prescriber_registration,
+                          }))
+                        }}
                       />
                       <datalist id="prescriber-suggestions">
-                        {prescriberSuggestions.map((item) => <option key={item} value={item} />)}
+                        {prescriberSuggestions.map((item, index) => (
+                          <option
+                            key={`${item.value}-${item.registration || index}`}
+                            value={item.value}
+                            label={item.registration ? `N° ${item.registration}` : undefined}
+                          />
+                        ))}
                       </datalist>
                     </div>
                     <div className="space-y-1">
@@ -920,10 +952,29 @@ function SalesPage() {
                         list="registration-suggestions"
                         placeholder="N° unique"
                         value={prescriptionForm.prescriber_registration}
-                        onChange={(e) => setPrescriptionForm({ ...prescriptionForm, prescriber_registration: e.target.value })}
+                        onChange={(e) => {
+                          const value = e.target.value
+                          const match = prescriberSuggestions.find(
+                            (item) =>
+                              item.value === value ||
+                              item.registration === value
+                          )
+                          setPrescriptionForm((form) => ({
+                            ...form,
+                            prescriber_registration: value,
+                            prescriber_name:
+                              match?.prescriber_name || form.prescriber_name,
+                          }))
+                        }}
                       />
                       <datalist id="registration-suggestions">
-                        {prescriberSuggestions.map((item) => <option key={item} value={item} />)}
+                        {prescriberSuggestions.map((item, index) => (
+                          <option
+                            key={`${item.value}-${item.registration || index}`}
+                            value={item.registration || item.value}
+                            label={item.prescriber_name || undefined}
+                          />
+                        ))}
                       </datalist>
                     </div>
                     <div className="space-y-1 md:col-span-2">
@@ -935,7 +986,9 @@ function SalesPage() {
                         onChange={(e) => setPrescriptionForm({ ...prescriptionForm, health_structure: e.target.value })}
                       />
                       <datalist id="structure-suggestions">
-                        {structureSuggestions.map((item) => <option key={item} value={item} />)}
+                        {structureSuggestions.map((item, index) => (
+                          <option key={`${item.value}-${index}`} value={item.value} />
+                        ))}
                       </datalist>
                     </div>
                     <div className="space-y-1 md:col-span-2">
@@ -1780,6 +1833,15 @@ function SalesPage() {
               <span className="font-medium">Client :</span>{' '}
               {selectedCustomer ? selectedCustomer.name : 'Client anonyme'}
             </p>
+            {saleType !== 'simple' && (
+              <p className="mt-1 text-gray-700 dark:text-gray-200">
+                <span className="font-medium">Prescripteur :</span>{' '}
+                {prescriptionForm.prescriber_name || '-'}
+                {prescriptionForm.prescriber_registration
+                  ? ` — n° ${prescriptionForm.prescriber_registration}`
+                  : ''}
+              </p>
+            )}
             <p className="mt-1 text-gray-700 dark:text-gray-200">
               <span className="font-medium">Articles :</span> {cartItems.length} produit(s)
             </p>

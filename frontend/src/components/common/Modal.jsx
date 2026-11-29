@@ -95,7 +95,7 @@ function Modal({
         tabIndex={-1}
         className={twMerge(
           clsx(
-            'relative w-full bg-white rounded-xl shadow-2xl animate-in zoom-in-95 duration-200',
+            'relative w-full bg-white rounded-xl shadow-2xl animate-in zoom-in-95 duration-200 dark:bg-[#151a2b] dark:text-white',
             sizes[size],
             className
           )
@@ -104,14 +104,14 @@ function Modal({
       >
         {/* Header */}
         {(title || showCloseButton) && (
-          <div className="flex items-center justify-between p-6 border-b border-gray-200">
+          <div className="flex items-center justify-between border-b border-gray-200 p-6 dark:border-white/10">
             {title && (
-              <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{title}</h2>
             )}
             {showCloseButton && (
               <button
                 onClick={onClose}
-                className="p-2 -mr-2 -mt-2 rounded-lg hover:bg-gray-100 transition-colors text-gray-500 hover:text-gray-700"
+                className="-mr-2 -mt-2 rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-white"
                 aria-label="Fermer"
               >
                 <X className="w-5 h-5" />
@@ -127,7 +127,7 @@ function Modal({
         
         {/* Footer */}
         {footer && (
-          <div className="flex items-center justify-end gap-3 p-6 border-t border-gray-200">
+          <div className="flex items-center justify-end gap-3 border-t border-gray-200 p-6 dark:border-white/10">
             {footer}
           </div>
         )}
@@ -169,7 +169,7 @@ export function ConfirmModal({
       }
       {...props}
     >
-      <p className="text-gray-600">{message}</p>
+      <p className="text-gray-600 dark:text-gray-300">{message}</p>
     </Modal>
   )
 }

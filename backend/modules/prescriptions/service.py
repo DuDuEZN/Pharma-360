@@ -14,6 +14,7 @@ from sqlalchemy.orm import selectinload
 from ...models.patient import Patient as PatientModel
 from ...models.prescription import Prescription
 from .schemas import (
+    AutocompleteItem,
     PrescriptionCreate,
     PrescriptionListResponse,
     PrescriptionResponse,
@@ -179,20 +180,61 @@ class PrescriptionService:
     @staticmethod
     async def autocomplete(
         db: AsyncSession, field: str, query: str = "", limit: int = 10
-    ) -> list[str]:
+    ) -> list[AutocompleteItem]:
+        """Renvoie les valeurs distinctes, avec le n° d'enregistrement du
+        prescripteur lorsqu'il existe, afin qu'il reste visible à l'écran."""
         column = AUTOCOMPLETE_FIELDS.get(field)
         if column is None:
             raise ValueError("Champ d'auto-complétion invalide")
-        stmt = select(column).where(column.is_not(None), column != "")
+
+        if field == "prescriber":
+            columns = (
+                Prescription.prescriber_name,
+                Prescription.prescriber_registration,
+            )
+        elif field == "registration":
+            columns = (
+                Prescription.prescriber_registration,
+                Prescription.prescriber_name,
+            )
+        else:
+            columns = (column,)
+
+        stmt = select(*columns).where(columns[0].is_not(None), columns[0] != "")
         if query.strip():
-            stmt = stmt.where(column.ilike(f"%{query.strip()}%"))
+            stmt = stmt.where(columns[0].ilike(f"%{query.strip()}%"))
         stmt = (
             stmt.distinct()
-            .order_by(column.asc())
+            .order_by(columns[0].asc())
             .limit(max(1, min(limit, 50)))
         )
-        rows = (await db.execute(stmt)).scalars().all()
-        return [str(value) for value in rows]
+        rows = (await db.execute(stmt)).all()
+
+        items: list[AutocompleteItem] = []
+        for row in rows:
+            value = str(row[0] or "")
+            if not value:
+                continue
+            if field == "prescriber":
+                registration = str(row[1] or "") or None
+                items.append(
+                    AutocompleteItem(
+                        value=value,
+                        registration=registration,
+                        prescriber_name=value,
+                    )
+                )
+            elif field == "registration":
+                items.append(
+                    AutocompleteItem(
+                        value=value,
+                        registration=value,
+                        prescriber_name=str(row[1] or "") or None,
+                    )
+                )
+            else:
+                items.append(AutocompleteItem(value=value))
+        return items
 
     @staticmethod
     async def update(

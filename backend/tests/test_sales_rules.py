@@ -77,6 +77,29 @@ def test_aggregate_sale_prorates_discount_and_insurance():
     assert totals.patient_amount == Decimal("8.00")
 
 
+def test_prorated_lines_match_sale_totals():
+    p1 = rules.price_line(
+        unit_price="10.33", quantity=1, tax_rate=0, is_reimbursable=True,
+        insurance_mode=True, coverage_rate=50,
+    )
+    p2 = rules.price_line(
+        unit_price="10.33", quantity=1, tax_rate=0, is_reimbursable=True,
+        insurance_mode=True, coverage_rate=50,
+    )
+    totals = rules.aggregate_sale([p1, p2], discount=5)
+    lines = rules.prorate_line_amounts([p1, p2], totals)
+
+    assert sum((line.total for line in lines), Decimal("0")) == totals.total
+    assert (
+        sum((line.insurance_amount for line in lines), Decimal("0"))
+        == totals.insurance_amount
+    )
+    assert (
+        sum((line.patient_amount for line in lines), Decimal("0"))
+        == totals.patient_amount
+    )
+
+
 def test_category_coverage_restricts_insurance():
     covered = rules.price_line(
         unit_price="10.00",

@@ -60,6 +60,51 @@
     border-color: rgba(255, 255, 255, 0.1);
   }
 
+  /* Formulaires : rattrapage global des champs natifs et des labels qui
+     n'ont pas encore de variante `dark:` explicite. */
+  .dark label {
+    color: #cbd5e1;
+  }
+
+  .dark input:not([type='checkbox']):not([type='radio']):not([type='hidden']),
+  .dark textarea,
+  .dark select {
+    color-scheme: dark;
+    background-color: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #f8fafc;
+  }
+
+  .dark input::placeholder,
+  .dark textarea::placeholder {
+    color: #94a3b8;
+  }
+
+  .dark input:disabled,
+  .dark textarea:disabled,
+  .dark select:disabled {
+    background-color: rgba(255, 255, 255, 0.04);
+    color: #94a3b8;
+  }
+
+  .dark input[type='checkbox'],
+  .dark input[type='radio'] {
+    accent-color: #38bdf8;
+  }
+
+  .dark input[type='file']::file-selector-button {
+    background-color: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 0.5rem;
+    color: #f8fafc;
+    padding: 0.25rem 0.6rem;
+  }
+
+  .dark option {
+    background-color: #1c1c1e;
+    color: #f8fafc;
+  }
+
   h1, h2, h3, h4 {
     font-family: var(--p360-font-heading);
     letter-spacing: -0.022em;

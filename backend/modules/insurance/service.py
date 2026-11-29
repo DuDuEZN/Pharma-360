@@ -80,7 +80,6 @@ class InsuranceService:
             phone=data.phone,
             email=data.email,
             address=data.address,
-            default_rate=data.default_rate,
             is_active=data.is_active,
         )
         db.add(structure)
