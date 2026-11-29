@@ -8,6 +8,7 @@ import { useDisclosure } from '@/hooks/useDisclosure'
 import { salesApi } from '@/features/sales'
 import cashApi from '../api'
 import { useToast } from '@/components/common/Toast'
+import { getPaymentMethodLabel, printReceipt } from '../receiptPrint'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card.jsx'
 import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
@@ -407,6 +408,7 @@ function CashierPage() {
     }
     
     const isCreditSale = Boolean(selectedSale?.is_credit) || selectedSale?.payment_method === 'credit'
+    const effectivePaymentMethod = isCreditSale ? 'credit' : paymentMethod
     const paidAmount = isCreditSale ? getAmountDue(selectedSale) : (parseFloat(amountPaid) || 0)
     const totalAmount = getAmountDue(selectedSale)
     
@@ -424,7 +426,7 @@ function CashierPage() {
     try {
       // L'API n'accepte que le mode de paiement et une référence.
       const response = await salesApi.paySale(selectedSale.id, {
-        payment_method: isCreditSale ? 'credit' : paymentMethod,
+        payment_method: effectivePaymentMethod,
         payment_reference: null
       })
       const payload = response.data || {}
@@ -442,8 +444,8 @@ function CashierPage() {
       const paidSale = {
         ...selectedSale,
         sale_number: payload.sale_number || selectedSale.sale_number,
-        payment_method: paymentMethod,
-        payment_date: payload.payment_date || new Date().toISOString(),
+        payment_method: effectivePaymentMethod,
+        payment_date: payload.payment_date || selectedSale.payment_date || new Date().toISOString(),
         cashier: user?.username || user?.full_name,
         amount_paid: paidAmount,
         change: paidAmount - totalAmount,
@@ -521,33 +523,27 @@ function CashierPage() {
     }
   }
 
-  const handlePrintReceipt = useCallback(async () => {
+  const handlePrintReceipt = useCallback(() => {
     if (!receipt) return
-    
+
     setIsPrinting(true)
     try {
-      // In a real application, this would trigger the actual printer
-      // For now, we'll simulate the print action
-      await new Promise(resolve => setTimeout(resolve, 1000))
-      
+      printReceipt(receipt, pharmacy, user?.username || user?.full_name)
       addToast({
         type: 'success',
-        title: 'Ticket imprimé',
-        message: `Ticket de caisse #${receipt.sale_number} imprimé`
+        title: 'Impression ouverte',
+        message: `Ticket ${receipt.sale_number} envoyé à l’imprimante`
       })
-      
-      // Close the receipt modal after printing
-      closeReceiptModal()
     } catch (error) {
       addToast({
         type: 'error',
-        title: 'Erreur d\'impression',
-        message: 'Impossible d\'imprimer le ticket'
+        title: 'Erreur d’impression',
+        message: error?.message || 'Impossible d’imprimer le ticket'
       })
     } finally {
       setIsPrinting(false)
     }
-  }, [receipt, addToast, closeReceiptModal])
+  }, [receipt, pharmacy, user, addToast])
 
   // Impression du rapport de clôture : seule la version imprimable est rendue.
   const handlePrintCashReport = useCallback(() => {
@@ -1380,7 +1376,7 @@ function CashierPage() {
                   Ticket de caisse
                 </p>
                 <p className="text-xs text-gray-400">
-                  {formatDate(receipt.created_at || new Date())}
+                  {formatDateTime(receipt.payment_date || receipt.created_at || new Date())}
                 </p>
               </div>
 
@@ -1403,7 +1399,7 @@ function CashierPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-sm">Mode de paiement:</span>
                   <span className="text-sm">
-                    {paymentMethods.find(m => m.value === receipt.payment_method)?.label || receipt.payment_method}
+                    {getPaymentMethodLabel(receipt.payment_method)}
                   </span>
                 </div>
               </div>

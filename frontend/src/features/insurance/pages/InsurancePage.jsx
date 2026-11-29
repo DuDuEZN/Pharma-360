@@ -206,13 +206,30 @@ export default function InsurancePage() {
 
   const generateInvoice = async (event) => {
     event.preventDefault()
+    const insuranceStructureId = Number(invoiceForm.insurance_structure_id)
+    if (!Number.isInteger(insuranceStructureId) || insuranceStructureId <= 0) {
+      addToast({ type: 'warning', title: 'Assureur requis', message: 'Sélectionnez un assureur avant de générer la facture.' })
+      return
+    }
+    if (!invoiceForm.period_start || !invoiceForm.period_end) {
+      addToast({ type: 'warning', title: 'Période requise', message: 'Renseignez les dates de début et de fin.' })
+      return
+    }
+    if (invoiceForm.period_start > invoiceForm.period_end) {
+      addToast({ type: 'warning', title: 'Période invalide', message: 'La date de début doit précéder la date de fin.' })
+      return
+    }
     try {
-      const response = await insuranceApi.generateInvoice(invoiceForm)
+      const response = await insuranceApi.generateInvoice({
+        ...invoiceForm,
+        insurance_structure_id: insuranceStructureId,
+      })
       addToast({
         type: 'success', title: 'Facture générée',
         message: response.data?.invoice_number || '',
       })
       setTab('invoices')
+      load()
     } catch (error) {
       showError(error, 'Génération impossible')
     }
@@ -257,7 +274,7 @@ export default function InsurancePage() {
         Échéance : ${data.due_date || '-'} · Statut : ${data.status || ''}</p>
         <table><thead><tr><th>Date</th><th>Assuré</th><th>Patient</th><th>Employeur</th><th>Police</th><th>Adhérent</th><th>Prescripteur</th><th>Total</th><th>Assureur</th><th>Client</th></tr></thead>
         <tbody>${lines.map((l) => `<tr><td>${l.sale_date ? formatDate(l.sale_date) : ''}</td><td>${l.assured_name || ''}</td><td>${l.patient_name || ''}</td><td>${l.employer_name || ''}</td><td>${l.policy_number || ''}</td><td>${l.member_number || ''}</td><td>${l.prescriber_name || ''}</td><td>${formatCurrency(l.total_amount)}</td><td>${formatCurrency(l.insurance_amount)}</td><td>${formatCurrency(l.patient_amount)}</td></tr>`).join('')}</tbody></table>
-        <p style="text-align:right;margin-top:16px"><strong>Total assureur : ${formatCurrency(data.insurance_amount)}</strong><br>
+        <p style="text-align:right;margin-top:16px"><strong>Total assureur : ${formatCurrency(data.total_amount)}</strong><br>
         Payé : ${formatCurrency(data.paid_amount)} · Solde : ${formatCurrency(data.remaining)}</p>
         <script>window.print()</script></body></html>`
       const win = window.open('', '_blank')
@@ -518,7 +535,7 @@ export default function InsurancePage() {
                       <TableCell>{inv.invoice_number}</TableCell>
                       <TableCell>{inv.structure_name || '-'}</TableCell>
                       <TableCell>{inv.period_start} → {inv.period_end}</TableCell>
-                      <TableCell>{formatCurrency(inv.insurance_amount)}</TableCell>
+                      <TableCell>{formatCurrency(inv.total_amount)}</TableCell>
                       <TableCell>{formatCurrency(inv.paid_amount)}</TableCell>
                       <TableCell>{formatCurrency(inv.remaining)}</TableCell>
                       <TableCell><Badge variant={['Payee', 'Partiellement payee'].includes(inv.status) ? 'success' : 'warning'}>{inv.status}</Badge></TableCell>

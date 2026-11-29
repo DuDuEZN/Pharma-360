@@ -6,6 +6,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ...models.insurance import InsuranceStructure
 from ...models.insurance_billing import (
     InsuranceInvoice, InsuranceInvoiceLine, InsurancePayment, InsurancePaymentAllocation,
 )
@@ -46,6 +47,11 @@ class BillingService:
 
     @staticmethod
     async def generate_invoice(db, *, structure_id, period_start, period_end, due_date=None, notes=None, user_id=None):
+        structure = await db.get(InsuranceStructure, structure_id)
+        if structure is None:
+            raise ValueError("Assureur introuvable")
+        if period_start > period_end:
+            raise ValueError("La date de début doit précéder la date de fin")
         # Find sales under insurance for this structure & period, not yet invoiced
         invoiced_sale_ids = set((await db.execute(
             select(InsuranceInvoiceLine.sale_id)
@@ -118,8 +124,13 @@ class BillingService:
             total += float(sale.insurance_amount or 0)
         invoice.total_amount = total
         await db.flush()
-        await db.refresh(invoice)
-        return invoice
+
+        # Le routeur sérialise la facture avec ses lignes et son assureur.
+        # `invoice` est ici un objet async encore partiellement chargé : le
+        # recharger avec les mêmes options que `get_invoice` garantit que
+        # `lines`, `structure` et `remaining` sont disponibles avant la
+        # fermeture de la session.
+        return await BillingService.get_invoice(db, invoice.id)
 
     @staticmethod
     async def update_status(db, invoice_id, status):
