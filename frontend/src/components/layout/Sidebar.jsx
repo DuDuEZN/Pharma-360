@@ -3,38 +3,61 @@ import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { useTheme } from '../../providers/ThemeProvider'
 import { usePharmacy } from '../../providers/PharmacyProvider'
-import { HelpCircle, Monitor, Moon, Sun, X } from 'lucide-react'
+import {
+  LayoutDashboard,
+  Package,
+  ClipboardList,
+  Users,
+  Settings,
+  BarChart3,
+  FileText,
+  HelpCircle,
+  Truck,
+  Moon,
+  Sun,
+  Monitor,
+  X,
+  Shield,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
-import ModuleSwitcher from './ModuleSwitcher'
-import { getModule, navigationForModule } from '@/config/modules'
+import { cashNavigation } from '@/features/cash'
+import { catalogNavigation } from '@/features/catalog'
+import { customersNavigation } from '@/features/customers'
+import { salesNavigation } from '@/features/sales'
 
-function matchLength(href, pathname) {
-  if (href === '/') {
-    return pathname === '/' ? 0 : -1
-  }
-  if (pathname === href) {
-    return href.length
-  }
-  if (pathname.startsWith(href + '/')) {
-    return href.length
-  }
-  return -1
-}
-
-function Sidebar({ moduleKey, mobileOpen = false, onClose }) {
+function Sidebar({ mobileOpen = false, onClose }) {
   const { user } = useAuth()
   const { theme, setTheme } = useTheme()
   const { pharmacy } = usePharmacy()
   const location = useLocation()
 
-  const module = getModule(moduleKey)
-  const navigation = navigationForModule(moduleKey, user?.role)
+  const navigation = [
+    { name: 'Tableau de bord', href: '/', icon: LayoutDashboard, roles: ['admin', 'manager'] },
+    catalogNavigation,
+    salesNavigation,
+    customersNavigation,
+    cashNavigation,
+    { name: 'Commandes', href: '/manager/orders', icon: ClipboardList, roles: ['seller'] },
+{ name: 'Assurances', href: '/insurance', icon: Shield, roles: ['admin', 'manager', 'seller'] },
+{ name: 'Ordonnances', href: '/prescriptions', icon: FileText, roles: ['admin', 'manager', 'seller'] },
+{ name: 'Precommandes', href: '/preorders', icon: Package, roles: ['admin', 'manager', 'seller'] },
+    { name: 'Administrateur', href: '/admin', icon: Users, roles: ['admin'] },
+    { name: 'Gestionnaire', href: '/manager', icon: BarChart3, roles: ['admin', 'manager'] },
+    { name: 'Livraisons', href: '/manager/deliveries', icon: Truck, roles: ['seller'] },
+    { name: 'Rapports', href: '/reports', icon: FileText, roles: ['admin', 'manager'] },
+    {
+      name: 'Journal d\'audit',
+      href: '/admin/audit',
+      icon: Shield,
+      roles: ['admin'],
+    },
+    { name: 'Paramètres', href: user?.role === 'manager' ? '/manager/settings' : '/settings', icon: Settings, roles: ['admin', 'manager'] },
+    { name: 'Aide', href: '/help', icon: HelpCircle, roles: ['admin', 'manager', 'seller', 'cashier'] },
+  ]
 
-  // Le lien le plus spécifique gagne : /sales/new ne doit pas activer /sales.
-  const bestMatch = navigation.reduce((best, item) => {
-    const length = matchLength(item.href, location.pathname)
-    return length > best ? length : best
-  }, -1)
+  const filteredNavigation = navigation.filter(
+    (item) => !item.roles || item.roles.includes(user?.role)
+  )
 
   const themeItems = [
     { icon: Sun, label: 'Clair', value: 'light' },
@@ -85,15 +108,12 @@ function Sidebar({ moduleKey, mobileOpen = false, onClose }) {
           </button>
         </div>
 
-        {/* Sélecteur de modules + menu du module actif */}
-        <ModuleSwitcher moduleKey={moduleKey} />
-
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
-          <p className="px-1 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-secondary-400 dark:text-secondary-500">
-            {module.name}
-          </p>
-          {navigation.map((item) => {
-            const isActive = matchLength(item.href, location.pathname) === bestMatch
+        {/* Navigation */}
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-3">
+          {filteredNavigation.map((item) => {
+            const isActive =
+              location.pathname === item.href ||
+              (item.href !== '/' && location.pathname.startsWith(item.href + '/'))
 
             return (
               <NavLink
@@ -129,23 +149,6 @@ function Sidebar({ moduleKey, mobileOpen = false, onClose }) {
               </NavLink>
             )
           })}
-
-          <div className="mt-2 h-px bg-black/[0.06] dark:bg-white/10" />
-          <NavLink
-            to="/help"
-            onClick={onClose}
-            className={({ isActive }) =>
-              cn(
-                'group flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium tracking-tight transition-all duration-200 ease-apple',
-                isActive
-                  ? 'bg-primary-600 text-white shadow-apple-sm'
-                  : 'text-secondary-600 hover:bg-black/[0.045] hover:text-secondary-900 dark:text-secondary-300 dark:hover:bg-white/[0.07] dark:hover:text-white'
-              )
-            }
-          >
-            <HelpCircle className="h-[18px] w-[18px] shrink-0 text-secondary-400 group-hover:text-secondary-600 dark:text-secondary-500 dark:group-hover:text-secondary-300" strokeWidth={2} />
-            <span className="truncate">Aide</span>
-          </NavLink>
         </nav>
 
         {/* Sélecteur de thème */}
