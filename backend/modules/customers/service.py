@@ -114,6 +114,20 @@ class CustomerService:
         if customer_data.loyalty_points is not None:
             customer.loyalty_points = customer_data.loyalty_points
 
+        # Assurance
+        if customer_data.is_insured is not None:
+            customer.is_insured = customer_data.is_insured
+        if customer_data.insurance_structure_id is not None:
+            customer.insurance_structure_id = customer_data.insurance_structure_id
+        if customer_data.employer_id is not None:
+            customer.employer_id = customer_data.employer_id
+        if customer_data.policy_number is not None:
+            customer.policy_number = customer_data.policy_number
+        if customer_data.member_number is not None:
+            customer.member_number = customer_data.member_number
+        if customer_data.coverage_rate is not None:
+            customer.coverage_rate = customer_data.coverage_rate
+
         customer.updated_at = func.now()
         await db.flush()
         await db.refresh(customer)

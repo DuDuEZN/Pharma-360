@@ -6,12 +6,20 @@ import { Menu, Bell, Search, ChevronDown, Sun, Moon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Avatar } from '../ui/Avatar'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '../ui/DropdownMenu'
+import { getModule, MODULE_KEYS } from '@/config/modules'
 
-function Header({ onMenuClick }) {
+function Header({ moduleKey, onMenuClick }) {
   const { user, logout } = useAuth()
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const [unreadNotifications, setUnreadNotifications] = useState(3)
+  const module = getModule(moduleKey)
+  const settingsHref =
+    moduleKey === MODULE_KEYS.MANAGER
+      ? '/manager/settings'
+      : moduleKey === MODULE_KEYS.ADMIN
+        ? '/admin/settings'
+        : '/settings'
 
   const handleLogout = async () => {
     await logout()
@@ -30,6 +38,21 @@ function Header({ onMenuClick }) {
         >
           <Menu className="h-5 w-5" />
         </button>
+
+        {/* Module courant */}
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary-600/10 text-primary-700 dark:bg-primary-500/15 dark:text-primary-300">
+            <module.icon className="h-4 w-4" />
+          </span>
+          <div className="hidden min-w-0 flex-col leading-tight sm:flex">
+            <span className="truncate text-[13px] font-semibold tracking-tight text-secondary-900 dark:text-white">
+              {module.name}
+            </span>
+            <span className="truncate text-[10.5px] text-secondary-500 dark:text-secondary-400">
+              {module.description}
+            </span>
+          </div>
+        </div>
 
         {/* Search */}
         <div className="hidden flex-1 md:flex md:max-w-sm">
@@ -120,7 +143,7 @@ function Header({ onMenuClick }) {
               </div>
               <div className="py-1">
                 <DropdownMenuItem>
-                  <Link to="/settings" className="w-full">
+                  <Link to={settingsHref} className="w-full">
                     Paramètres
                   </Link>
                 </DropdownMenuItem>

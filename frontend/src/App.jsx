@@ -27,8 +27,9 @@ import { CashierPage } from '@/features/cash'
 import { InventoryPage } from '@/features/inventory'
 import { OrdersPage, OrderFormPage } from '@/features/orders'
 import { AdminReportsPage, ManagerReportsPage, ReportFormPage } from '@/features/reports'
-import { SalesPage, SaleFormPage } from '@/features/sales'
-import { InsurancePage, PrescriptionsPage, PreordersPage } from '@/features/insurance'
+import { SalesPage, SaleFormPage, PreordersPage } from '@/features/sales'
+import { InsurancePage } from '@/features/insurance'
+import { PrescriptionsPage } from '@/features/prescriptions'
 
 // Admin Pages
 import {
@@ -57,6 +58,7 @@ import {
 // Protected Route
 import ProtectedRoute from '@/components/common/ProtectedRoute'
 import RoleRoute from '@/components/common/RoleRoute'
+import ModuleRoute from '@/components/common/ModuleRoute'
 
 function RoleHome() {
   const { user, isLoading } = useAuth()
@@ -111,13 +113,76 @@ function App() {
                       />
                       
                       {/* Sales */}
+
+                      {/* Vente */}
                       <Route path="/sales" element={<SalesPage />} />
                       <Route path="/sales/new" element={<SaleFormPage />} />
+                      <Route path="/sales/preorders" element={<PreordersPage />} />
 
-                      {/* Modules de gestion (hors Gestionnaire) */}
-                      <Route path="/insurance" element={<InsurancePage />} />
-                      <Route path="/prescriptions" element={<PrescriptionsPage />} />
-                      <Route path="/preorders" element={<PreordersPage />} />
+      {/* Ordonnances (gestion) */}
+                      <Route
+                        path="/prescriptions"
+                        element={
+                          <ModuleRoute module="prescriptions">
+                            <PrescriptionsPage section="ordonnancier" />
+                          </ModuleRoute>
+                        }
+                      />
+                      <Route
+                        path="/prescriptions/prescribers"
+                        element={
+                          <ModuleRoute module="prescriptions">
+                            <PrescriptionsPage section="prescribers" />
+                          </ModuleRoute>
+                        }
+                      />
+                      <Route
+                        path="/prescriptions/structures"
+                        element={
+                          <ModuleRoute module="prescriptions">
+                            <PrescriptionsPage section="structures" />
+                          </ModuleRoute>
+                        }
+                      />
+                      <Route
+                        path="/prescriptions/patients"
+                        element={
+                          <ModuleRoute module="prescriptions">
+                            <PrescriptionsPage section="patients" />
+                          </ModuleRoute>
+                        }
+                      />
+
+      {/* Assurance (gestion) */}
+                      <Route
+                        path="/insurance"
+                        element={
+                          <ModuleRoute module="insurance">
+                            <InsurancePage section="overview" />
+                          </ModuleRoute>
+                        }
+                      />
+                      {[
+                        'insurers',
+                        'insured',
+                        'employers',
+                        'sales',
+                        'invoices',
+                        'payments',
+                      ].map((tab) => (
+                        <Route
+                          key={tab}
+                          path={`/insurance/${tab}`}
+                          element={
+                            <ModuleRoute module="insurance">
+                              <InsurancePage section={tab} />
+                            </ModuleRoute>
+                          }
+                        />
+                      ))}
+
+      {/* Précommandes (ancienne URL) */}
+                      <Route path="/preorders" element={<Navigate to="/sales/preorders" replace />} />
 
                       {/* Clients (tous sauf caissier) */}
                       <Route

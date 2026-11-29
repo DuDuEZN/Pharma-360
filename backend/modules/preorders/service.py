@@ -25,7 +25,7 @@ from .schemas import (
     PreorderResponse,
 )
 
-OPEN_STATUSES = ("EN_ATTENTE", "DISPONIBLE")
+OPEN_STATUSES = ("EN_ATTENTE", "DISPONIBLE", "APPELE")
 
 
 def _base_query():
@@ -216,10 +216,13 @@ class PreorderService:
             preorder.available_at = datetime.utcnow()
             reserved += 1
             db.add(Notification(
-                title="Précommande disponible",
-                message=f"Appeler {preorder.customer_name} au {preorder.customer_phone} : sa commande est arrivée.",
+                title="Produit reçu — client à rappeler",
+                message=(
+                    f"Appeler {preorder.customer_name} au {preorder.customer_phone} : "
+                    f"sa commande {preorder.pickup_code} est arrivée."
+                ),
                 level="info",
-                link=f"/preorders/{preorder.id}",
+                link="/sales/preorders",
             ))
             await db.flush()
         return reserved
@@ -255,6 +258,37 @@ class PreorderService:
         row.reserved_batch_id = batch.id
         row.status = "DISPONIBLE"
         row.available_at = datetime.utcnow()
+        db.add(Notification(
+            title="Produit reçu — client à rappeler",
+            message=(
+                f"Appeler {row.customer_name} au {row.customer_phone} : "
+                f"sa commande {row.pickup_code} est arrivée."
+            ),
+            level="info",
+            link="/sales/preorders",
+        ))
+        await db.flush()
+        return await PreorderService.get(db, preorder_id)
+
+    @staticmethod
+    async def mark_called(
+        db: AsyncSession, preorder_id: int, user_id: Optional[int] = None
+    ) -> Optional[PreorderResponse]:
+        """Trace l'appel du client : « Produit reçu » -> « Client appelé »."""
+        row = await db.get(Preorder, preorder_id)
+        if row is None:
+            return None
+        if row.status == "LIVRE":
+            raise ValueError("Cette précommande a déjà été remise")
+        if row.status == "ANNULE":
+            raise ValueError("Cette précommande a été annulée")
+        if row.status not in ("DISPONIBLE", "APPELE"):
+            raise ValueError(
+                "Le client ne peut être marqué appelé qu'une fois le produit reçu"
+            )
+        row.status = "APPELE"
+        row.called_at = row.called_at or datetime.utcnow()
+        row.called_by = user_id or row.called_by
         await db.flush()
         return await PreorderService.get(db, preorder_id)
 
@@ -270,7 +304,7 @@ class PreorderService:
             raise ValueError("Cette précommande a déjà été remise")
         if row.status == "ANNULE":
             raise ValueError("Cette précommande a été annulée")
-        if row.status != "DISPONIBLE":
+        if row.status not in ("DISPONIBLE", "APPELE"):
             raise ValueError(
                 "La précommande n'est pas encore disponible : attendez la réception"
             )

@@ -101,3 +101,43 @@ class EmployerResponse(EmployerBase):
     created_at: datetime
     updated_at: datetime
     model_config = ConfigDict(from_attributes=True)
+
+
+class InsuredCustomerResponse(BaseModel):
+    """Client assuré : un client dont la case « Assuré » est cochée."""
+
+    id: int
+    name: str
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    address: Optional[str] = None
+    insurance_structure_id: Optional[int] = None
+    structure_name: Optional[str] = None
+    employer_id: Optional[int] = None
+    employer_name: Optional[str] = None
+    policy_number: Optional[str] = None
+    member_number: Optional[str] = None
+    coverage_rate: Decimal = 0
+    is_active: bool = True
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True, json_encoders={Decimal: float})
+
+
+class InsuranceSaleResponse(BaseModel):
+    id: int
+    sale_number: str
+    created_at: datetime
+    status: str
+    customer_id: Optional[int] = None
+    customer_name: Optional[str] = None
+    insurance_structure_id: Optional[int] = None
+    structure_name: Optional[str] = None
+    insurance_rate: float = 0
+    total: float = 0
+    insurance_amount: float = 0
+    patient_amount: float = 0
+    is_invoiced: bool = False
+
+    model_config = ConfigDict(from_attributes=True, json_encoders={Decimal: float})

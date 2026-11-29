@@ -82,7 +82,7 @@ class Preorder(Base):
     )
     status: Mapped[str] = mapped_column(
         String(20), default="EN_ATTENTE", nullable=False, index=True,
-        comment="EN_ATTENTE, DISPONIBLE, LIVRE, ANNULE",
+        comment="EN_ATTENTE, DISPONIBLE, APPELE, LIVRE, ANNULE",
     )
     reserved_batch_id: Mapped[Optional[int]] = mapped_column(
         Integer,
@@ -96,6 +96,15 @@ class Preorder(Base):
     )
     delivered_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+    called_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    called_by: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
     )
     cancelled_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True

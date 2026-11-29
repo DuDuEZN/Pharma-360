@@ -25,6 +25,13 @@ class CustomerBase(BaseModel):
     loyalty_points: Optional[int] = Field(
         None, ge=0, description="Initial loyalty points"
     )
+    # Assurance
+    is_insured: Optional[bool] = Field(None, description="Case Assuré")
+    insurance_structure_id: Optional[int] = Field(None, description="Assureur")
+    employer_id: Optional[int] = Field(None, description="Employeur")
+    policy_number: Optional[str] = Field(None, max_length=80, description="N° contrat")
+    member_number: Optional[str] = Field(None, max_length=80, description="N° adhérent")
+    coverage_rate: Optional[float] = Field(None, ge=0, le=100, description="Taux de prise en charge")
 
 
 class CustomerCreate(CustomerBase):
@@ -58,6 +65,13 @@ class CustomerUpdate(BaseModel):
     country: Optional[str] = Field(None)
     tax_id: Optional[str] = Field(None, max_length=50)
     loyalty_points: Optional[int] = Field(None, ge=0)
+    # Assurance
+    is_insured: Optional[bool] = None
+    insurance_structure_id: Optional[int] = None
+    employer_id: Optional[int] = None
+    policy_number: Optional[str] = Field(None, max_length=80)
+    member_number: Optional[str] = Field(None, max_length=80)
+    coverage_rate: Optional[float] = Field(None, ge=0, le=100)
 
 
 class CustomerResponse(CustomerBase):

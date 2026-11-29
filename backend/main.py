@@ -254,11 +254,21 @@ async def startup_event():
                     notes TEXT,
                     available_at TIMESTAMPTZ,
                     delivered_at TIMESTAMPTZ,
+                    called_at TIMESTAMPTZ,
+                    called_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
                     cancelled_at TIMESTAMPTZ,
                     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 )
             """))
+            # Migration douce : trace de l'appel client sur les précommandes.
+            for column, ddl in (
+                ("called_at", "TIMESTAMPTZ"),
+                ("called_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
+            ):
+                await conn.execute(text(
+                    f"ALTER TABLE preorders ADD COLUMN IF NOT EXISTS {column} {ddl}"
+                ))
             # Colonnes assurance de la vente (après création des tables liées).
             try:
                 async with conn.begin_nested():

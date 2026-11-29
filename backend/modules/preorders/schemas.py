@@ -28,6 +28,8 @@ class PreorderResponse(BaseModel):
     notes: Optional[str] = None
     available_at: Optional[datetime] = None
     delivered_at: Optional[datetime] = None
+    called_at: Optional[datetime] = None
+    called_by: Optional[int] = None
     cancelled_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime

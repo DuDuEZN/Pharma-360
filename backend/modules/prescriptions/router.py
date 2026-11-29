@@ -90,18 +90,9 @@ async def autocomplete(
     return AutocompleteResponse(items=items)
 
 
-@router.post(
-    "/",
-    response_model=PrescriptionResponse,
-    status_code=status.HTTP_201_CREATED,
-)
-async def create_prescription(
-    data: PrescriptionCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    _require_seller(current_user)
-    return await PrescriptionService.create(db, data, current_user.id)
+# Prescriptions are created only by validated sales (module Vente).
+# No standalone creation endpoint is exposed by the management module.
+
 
 
 @router.get("/{prescription_id}", response_model=PrescriptionResponse)

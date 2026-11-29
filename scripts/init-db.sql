@@ -703,6 +703,8 @@ CREATE TABLE IF NOT EXISTS preorders (
     notes TEXT,
     available_at TIMESTAMPTZ,
     delivered_at TIMESTAMPTZ,
+    called_at TIMESTAMPTZ,
+    called_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
     cancelled_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

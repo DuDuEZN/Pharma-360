@@ -5,12 +5,16 @@ from typing import Optional
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...models.customer import Customer
 from ...models.insurance import InsuranceClient, InsuranceStructure
 from ...models.patient import Employer as EmployerModel
+from ...models.sale import Sale
 from .schemas import (
+    InsuredCustomerResponse,
     InsuranceClientCreate,
     InsuranceClientResponse,
     InsuranceClientUpdate,
+    InsuranceSaleResponse,
     InsuranceStructureCreate,
     InsuranceStructureResponse,
     InsuranceStructureUpdate,
@@ -199,6 +203,122 @@ class InsuranceService:
         await db.flush()
         return True
 
+
+    @staticmethod
+    async def list_insured_customers(
+        db: AsyncSession,
+        *,
+        search: Optional[str] = None,
+        structure_id: Optional[int] = None,
+        employer_id: Optional[int] = None,
+        limit: int = 200,
+    ) -> list[InsuredCustomerResponse]:
+        query = select(Customer).where(Customer.is_insured.is_(True))
+        if structure_id is not None:
+            query = query.where(Customer.insurance_structure_id == structure_id)
+        if employer_id is not None:
+            query = query.where(Customer.employer_id == employer_id)
+        if search:
+            like = "%{}%".format(search.strip())
+            query = query.where(
+                or_(
+                    Customer.name.ilike(like),
+                    Customer.phone.ilike(like),
+                    Customer.policy_number.ilike(like),
+                    Customer.member_number.ilike(like),
+                )
+            )
+        query = query.order_by(Customer.name.asc()).limit(max(1, min(limit, 500)))
+        rows = (await db.execute(query)).scalars().all()
+
+        employer_ids = {r.employer_id for r in rows if r.employer_id}
+        employers = {}
+        if employer_ids:
+            erows = (
+                await db.execute(
+                    select(EmployerModel).where(EmployerModel.id.in_(employer_ids))
+                )
+            ).scalars().all()
+            employers = {e.id: e for e in erows}
+
+        result = []
+        for row in rows:
+            resp = InsuredCustomerResponse.model_validate(row)
+            resp.structure_name = None
+            if row.insurance_structure_id:
+                from ...models.insurance import InsuranceStructure
+
+                st = await db.get(InsuranceStructure, row.insurance_structure_id)
+                resp.structure_name = st.name if st is not None else None
+            emp = employers.get(row.employer_id) if row.employer_id else None
+            resp.employer_name = emp.name if emp is not None else None
+            result.append(resp)
+        return result
+
+    @staticmethod
+    async def list_insurance_sales(
+        db: AsyncSession,
+        *,
+        structure_id: Optional[int] = None,
+        status: Optional[str] = None,
+        date_from: Optional[str] = None,
+        date_to: Optional[str] = None,
+        page: int = 1,
+        page_size: int = 50,
+    ) -> list[InsuranceSaleResponse]:
+        from datetime import datetime
+        from sqlalchemy.orm import selectinload
+
+        query = select(Sale).options(
+            selectinload(Sale.customer),
+        ).where(Sale.is_insurance_sale.is_(True))
+        if structure_id is not None:
+            query = query.where(Sale.insurance_structure_id == structure_id)
+        if status:
+            query = query.where(Sale.status == status)
+        if date_from:
+            try:
+                df = datetime.strptime(date_from, "%Y-%m-%d").date()
+                query = query.where(Sale.created_at >= df)
+            except ValueError:
+                pass
+        if date_to:
+            try:
+                dt = datetime.strptime(date_to, "%Y-%m-%d").date()
+                query = query.where(Sale.created_at <= dt)
+            except ValueError:
+                pass
+        query = query.order_by(Sale.created_at.desc())
+        page = max(1, page)
+        page_size = max(1, min(page_size, 200))
+        offset = (page - 1) * page_size
+        rows = (
+            await db.execute(query.offset(offset).limit(page_size))
+        ).scalars().all()
+
+        invoiced = set()
+        try:
+            from ...models.insurance_billing import InsuranceInvoiceLine
+
+            invoiced = set(
+                (await db.execute(select(InsuranceInvoiceLine.sale_id))).scalars().all()
+            )
+        except Exception:
+            pass
+
+        result = []
+        for sale in rows:
+            resp = InsuranceSaleResponse.model_validate(sale)
+            resp.customer_name = sale.customer.name if sale.customer is not None else None
+            resp.structure_name = None
+            if sale.insurance_structure_id:
+                from ...models.insurance import InsuranceStructure
+
+                st = await db.get(InsuranceStructure, sale.insurance_structure_id)
+                resp.structure_name = st.name if st is not None else None
+            resp.is_invoiced = sale.id in invoiced
+            result.append(resp)
+        return result
 
 
 class EmployerService:

@@ -15,14 +15,14 @@ from .schemas import (
     EmployerCreate,
     EmployerResponse,
     EmployerUpdate,
-    InsuranceClientCreate,
+    InsuredCustomerResponse,
     InsuranceClientResponse,
-    InsuranceClientUpdate,
+    InsuranceSaleResponse,
     InsuranceStructureCreate,
     InsuranceStructureResponse,
     InsuranceStructureUpdate,
 )
-from .service import InsuranceService
+from .service import EmployerService, InsuranceService
 from .billing_service import BillingService
 from .billing_schemas import InvoiceGenerateRequest, InvoiceListResponse, InvoiceResponse, PaymentCreate
 
@@ -96,23 +96,48 @@ async def delete_structure(
 
 
 # ----------------------------------------------------------------------
-# Clients assurés
+# Clients assurés (clients ayant la case "Assuré" cochée)
 # ----------------------------------------------------------------------
-@router.get("/clients", response_model=list[InsuranceClientResponse])
-async def list_clients(
+
+
+@router.get("/clients", response_model=list[InsuredCustomerResponse])
+async def list_insured_clients(
     search: Optional[str] = None,
     structure_id: Optional[int] = None,
-    active_only: bool = False,
+    employer_id: Optional[int] = None,
     limit: int = Query(100, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return await InsuranceService.list_clients(
+    return await InsuranceService.list_insured_customers(
         db,
         search=search,
         structure_id=structure_id,
-        active_only=active_only,
+        employer_id=employer_id,
         limit=limit,
+    )
+
+
+@router.get("/sales", response_model=list[InsuranceSaleResponse])
+async def list_insurance_sales(
+    structure_id: Optional[int] = None,
+    status: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    _require_manager(current_user)
+    return await InsuranceService.list_insurance_sales(
+        db,
+        structure_id=structure_id,
+        status=status,
+        date_from=date_from,
+        date_to=date_to,
+        page=page,
+        page_size=page_size,
     )
 
 
@@ -132,6 +157,7 @@ async def create_employer(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    _require_manager(current_user)
     row = await EmployerService.create(db, data)
     return EmployerResponse.model_validate(row)
 
@@ -142,6 +168,7 @@ async def update_employer(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    _require_manager(current_user)
     row = await EmployerService.update(db, employer_id, data)
     if row is None:
         raise HTTPException(status_code=404, detail="Employeur introuvable")
@@ -153,6 +180,7 @@ async def delete_employer(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    _require_manager(current_user)
     if not await EmployerService.delete(db, employer_id):
         raise HTTPException(status_code=404, detail="Employeur introuvable")
     return None
