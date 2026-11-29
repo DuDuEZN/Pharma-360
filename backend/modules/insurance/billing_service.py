@@ -50,12 +50,19 @@ class BillingService:
         invoiced_sale_ids = set((await db.execute(
             select(InsuranceInvoiceLine.sale_id)
         )).scalars().all())
-        q = select(Sale).where(
-            Sale.is_insurance_sale == True,
-            Sale.insurance_structure_id == structure_id,
-            Sale.created_at >= period_start,
-            Sale.created_at <= period_end,
-            Sale.status != "cancelled",
+        q = (
+            select(Sale)
+            .options(
+                selectinload(Sale.customer),
+                selectinload(Sale.prescription),
+            )
+            .where(
+                Sale.is_insurance_sale == True,
+                Sale.insurance_structure_id == structure_id,
+                Sale.created_at >= period_start,
+                func.date(Sale.created_at) <= period_end,
+                Sale.status != "cancelled",
+            )
         )
         sales = (await db.execute(q)).scalars().all()
         sales = [s for s in sales if s.id not in invoiced_sale_ids]
@@ -77,15 +84,17 @@ class BillingService:
 
         total = 0.0
         for sale in sales:
-            # snapshot assurance data from client if available
-            assured_name = sale.customer.name if sale.customer else None
-            employer_name = None
-            policy_number = sale.insurance_client.policy_number if sale.insurance_client else None
-            member_number = None
-            if sale.insurance_client:
-                member_number = sale.insurance_client.policy_number
+            # La facturation utilise exclusivement le snapshot figé lors de la
+            # validation caisse : modifier la fiche client ensuite ne change
+            # ni le bénéficiaire ni les montants d'une facture passée.
+            assured_name = (
+                getattr(sale, "insured_customer_name", None)
+                or (sale.customer.name if sale.customer else None)
+            )
+            employer_name = getattr(sale, "employer_snapshot", None)
+            policy_number = getattr(sale, "policy_number_snapshot", None)
+            member_number = getattr(sale, "member_number_snapshot", None)
             prescriber_name = None
-            # prescription link
             if sale.prescription:
                 prescriber_name = sale.prescription.prescriber_name
                 patient_name = sale.prescription.patient_name
@@ -130,6 +139,16 @@ class BillingService:
         await db.flush()
         await db.refresh(inv)
         return inv
+
+    @staticmethod
+    async def list_payments(db, *, structure_id=None, limit=200):
+        q = select(InsurancePayment).options(
+            selectinload(InsurancePayment.structure)
+        )
+        if structure_id:
+            q = q.where(InsurancePayment.insurance_structure_id == structure_id)
+        q = q.order_by(InsurancePayment.created_at.desc()).limit(max(1, min(limit, 500)))
+        return (await db.execute(q)).scalars().all()
 
     @staticmethod
     async def record_payment(db, *, structure_id, amount, method=None, reference=None, notes=None, allocations=None, user_id=None):

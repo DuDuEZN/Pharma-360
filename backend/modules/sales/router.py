@@ -20,7 +20,9 @@ from ...models.sale import Sale
 from ...models.user import User
 from .schemas import (
     QueueItem,
+    QuoteResponse,
     SaleCreate,
+    SaleQuoteRequest,
     SaleDetailResponse,
     SaleItemResponse,
     SaleListResponse,
@@ -119,6 +121,20 @@ async def get_queue(
     return await SaleService.get_queue_items(db)
 
 
+@router.post(
+    "/quote",
+    response_model=QuoteResponse,
+    summary="Calculer un panier avant validation",
+    description="Applique le taux de l'assuré et ses catégories couvertes, sans créer de vente",
+)
+async def quote_sale(
+    quote_data: SaleQuoteRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> QuoteResponse:
+    return await SaleService.quote_sale(quote_data, db)
+
+
 @router.get(
     "/{sale_id}",
     response_model=SaleDetailResponse,
@@ -172,6 +188,13 @@ async def get_sale(
         insurance_amount=sale.insurance_amount,
         patient_amount=sale.patient_amount,
         has_preorder=sale.has_preorder,
+        insured_customer_id=sale.insured_customer_id,
+        insured_customer_name=sale.insured_customer_name,
+        insurer_snapshot=sale.insurer_snapshot,
+        employer_snapshot=sale.employer_snapshot,
+        policy_number_snapshot=sale.policy_number_snapshot,
+        member_number_snapshot=sale.member_number_snapshot,
+        covered_categories_snapshot=sale.covered_categories_snapshot,
         customer_name=sale.customer.name if sale.customer else None,
         user_name=sale.user.username if sale.user else "",
         is_pending=sale.is_pending,

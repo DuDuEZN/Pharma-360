@@ -10,6 +10,7 @@ from sqlalchemy import and_, asc, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
+from ...models.category import Category
 from ...models.customer import Customer
 from ...models.sale import Sale
 from ...models.sale_item import SaleItem
@@ -39,11 +40,29 @@ class CustomerService:
             country=customer_data.country,
             tax_id=customer_data.tax_id,
             loyalty_points=customer_data.loyalty_points or 0,
+            is_insured=bool(customer_data.is_insured),
+            insurance_structure_id=customer_data.insurance_structure_id,
+            employer_id=customer_data.employer_id,
+            policy_number=customer_data.policy_number,
+            member_number=customer_data.member_number,
+            coverage_rate=customer_data.coverage_rate or 0,
         )
+        if customer_data.is_insured and customer_data.covered_category_ids:
+            ids = set(customer_data.covered_category_ids)
+            new_customer.covered_categories = (
+                await db.execute(select(Category).where(Category.id.in_(ids)))
+            ).scalars().all()
 
         db.add(new_customer)
         await db.flush()
         await db.refresh(new_customer)
+        new_customer = (
+            await db.execute(
+                select(Customer)
+                .options(selectinload(Customer.covered_categories))
+                .where(Customer.id == new_customer.id)
+            )
+        ).scalar_one()
 
         return CustomerResponse.model_validate(new_customer)
 
@@ -70,7 +89,7 @@ class CustomerService:
         limit: int = 20,
     ) -> List[CustomerResponse]:
         """List all customers with optional filters"""
-        query = select(Customer)
+        query = select(Customer).options(selectinload(Customer.covered_categories))
 
         # Apply filters
         if name:
@@ -127,10 +146,24 @@ class CustomerService:
             customer.member_number = customer_data.member_number
         if customer_data.coverage_rate is not None:
             customer.coverage_rate = customer_data.coverage_rate
+        if customer_data.covered_category_ids is not None:
+            ids = set(customer_data.covered_category_ids)
+            customer.covered_categories = (
+                await db.execute(select(Category).where(Category.id.in_(ids)))
+            ).scalars().all()
+        if customer_data.is_insured is False:
+            customer.covered_categories = []
 
         customer.updated_at = func.now()
         await db.flush()
         await db.refresh(customer)
+        customer = (
+            await db.execute(
+                select(Customer)
+                .options(selectinload(Customer.covered_categories))
+                .where(Customer.id == customer.id)
+            )
+        ).scalar_one()
 
         return CustomerResponse.model_validate(customer)
 

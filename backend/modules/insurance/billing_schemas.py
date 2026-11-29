@@ -55,3 +55,21 @@ class PaymentCreate(BaseModel):
     reference: Optional[str] = None
     notes: Optional[str] = None
     allocations: List[dict] = Field(default_factory=list)  # [{invoice_id, amount}]
+
+
+class PaymentResponse(BaseModel):
+    id: int
+    insurance_structure_id: int
+    structure_name: Optional[str] = None
+    amount: float
+    method: Optional[str] = None
+    reference: Optional[str] = None
+    notes: Optional[str] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PaymentListResponse(BaseModel):
+    items: List[PaymentResponse] = Field(default_factory=list)
+    total: int = 0

@@ -4,6 +4,7 @@ from typing import Optional
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from ...models.customer import Customer
 from ...models.insurance import InsuranceClient, InsuranceStructure
@@ -213,7 +214,9 @@ class InsuranceService:
         employer_id: Optional[int] = None,
         limit: int = 200,
     ) -> list[InsuredCustomerResponse]:
-        query = select(Customer).where(Customer.is_insured.is_(True))
+        query = select(Customer).where(Customer.is_insured.is_(True)).options(
+            selectinload(Customer.covered_categories)
+        )
         if structure_id is not None:
             query = query.where(Customer.insurance_structure_id == structure_id)
         if employer_id is not None:
@@ -252,6 +255,10 @@ class InsuranceService:
                 resp.structure_name = st.name if st is not None else None
             emp = employers.get(row.employer_id) if row.employer_id else None
             resp.employer_name = emp.name if emp is not None else None
+            resp.covered_category_ids = row.covered_category_ids
+            resp.covered_category_names = [
+                category.name for category in row.covered_categories
+            ]
             result.append(resp)
         return result
 
@@ -284,8 +291,9 @@ class InsuranceService:
                 pass
         if date_to:
             try:
+                from sqlalchemy import func as _func
                 dt = datetime.strptime(date_to, "%Y-%m-%d").date()
-                query = query.where(Sale.created_at <= dt)
+                query = query.where(_func.date(Sale.created_at) <= dt)
             except ValueError:
                 pass
         query = query.order_by(Sale.created_at.desc())

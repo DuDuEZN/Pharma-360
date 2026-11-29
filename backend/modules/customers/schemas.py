@@ -4,7 +4,7 @@ Pydantic models for customer data validation
 """
 
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -32,6 +32,10 @@ class CustomerBase(BaseModel):
     policy_number: Optional[str] = Field(None, max_length=80, description="N° contrat")
     member_number: Optional[str] = Field(None, max_length=80, description="N° adhérent")
     coverage_rate: Optional[float] = Field(None, ge=0, le=100, description="Taux de prise en charge")
+    covered_category_ids: List[int] = Field(
+        default_factory=list,
+        description="Catégories de produits prises en charge pour cet assuré",
+    )
 
 
 class CustomerCreate(CustomerBase):
@@ -72,6 +76,7 @@ class CustomerUpdate(BaseModel):
     policy_number: Optional[str] = Field(None, max_length=80)
     member_number: Optional[str] = Field(None, max_length=80)
     coverage_rate: Optional[float] = Field(None, ge=0, le=100)
+    covered_category_ids: Optional[List[int]] = None
 
 
 class CustomerResponse(CustomerBase):

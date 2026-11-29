@@ -31,6 +31,12 @@ class PrescriptionInline(BaseModel):
     patient_client_id: Optional[int] = Field(
         None, description="Client lié au patient, lorsqu'il est enregistré"
     )
+    patient_id: Optional[int] = Field(
+        None, description="Patient existant (entité distincte du client)"
+    )
+    patient_phone: Optional[str] = Field(
+        None, max_length=30, description="Téléphone d'un nouveau patient"
+    )
     scan_path: Optional[str] = Field(
         None, max_length=255, description="Chemin du scan de l'ordonnance"
     )
@@ -69,6 +75,13 @@ class SaleBase(BaseModel):
     insurance_amount: Decimal = Field(default=Decimal("0"), ge=0, description="Part assurance")
     patient_amount: Decimal = Field(default=Decimal("0"), ge=0, description="Part client")
     has_preorder: bool = Field(default=False, description="La vente contient une précommande")
+    insured_customer_id: Optional[int] = None
+    insured_customer_name: Optional[str] = None
+    insurer_snapshot: Optional[str] = None
+    employer_snapshot: Optional[str] = None
+    policy_number_snapshot: Optional[str] = None
+    member_number_snapshot: Optional[str] = None
+    covered_categories_snapshot: Optional[str] = None
     is_credit: bool = Field(default=False, description="Vente a credit (reserve au gestionnaire)")
 
 
@@ -231,6 +244,9 @@ class SaleValidationResponse(BaseModel):
     errors: List[str] = Field(
         default_factory=list, description="List of validation errors"
     )
+    warnings: List[str] = Field(
+        default_factory=list, description="Avertissements non bloquants"
+    )
     bulk_labels: List[BulkLabel] = Field(
         default_factory=list,
         description="Étiquettes de vrac à imprimer après reconditionnement",
@@ -250,6 +266,59 @@ class SaleValidationResponse(BaseModel):
     preorders: List[PreorderInfo] = Field(
         default_factory=list, description="Précommandes générées"
     )
+
+
+# --- Devis panier (calcul avant validation caisse) -----------------------
+class SaleQuoteRequest(BaseModel):
+    """Demande de calcul d'un panier, sans créer de vente."""
+
+    customer_id: Optional[int] = None
+    insurance_structure_id: Optional[int] = None
+    insurance_client_id: Optional[int] = None
+    is_insurance_sale: bool = False
+    insurance_rate: Optional[Decimal] = Field(None, ge=0, le=100)
+    discount: Decimal = Field(default=0, ge=0)
+    items: List[SaleItemCreate] = Field(..., description="Articles du panier")
+
+
+class QuoteLine(BaseModel):
+    product_id: int
+    product_name: str
+    category_id: Optional[int] = None
+    category_name: Optional[str] = None
+    quantity: int
+    sale_unit: str = "box"
+    unit_price: Decimal
+    subtotal: Decimal
+    tax_rate: Decimal = 0
+    tax_amount: Decimal = 0
+    total: Decimal
+    insurance_rate: Decimal = 0
+    insurance_amount: Decimal = 0
+    patient_amount: Decimal = 0
+    is_reimbursable: bool = True
+    category_covered: bool = True
+    is_preorder: bool = False
+
+    model_config = ConfigDict(json_encoders={Decimal: float})
+
+
+class QuoteResponse(BaseModel):
+    insurance_mode: bool = False
+    insured_customer_id: Optional[int] = None
+    insured_customer_name: Optional[str] = None
+    insurer_name: Optional[str] = None
+    coverage_rate: Decimal = 0
+    covered_category_ids: List[int] = Field(default_factory=list)
+    lines: List[QuoteLine] = Field(default_factory=list)
+    subtotal: Decimal = 0
+    discount: Decimal = 0
+    tax_amount: Decimal = 0
+    total: Decimal = 0
+    insurance_amount: Decimal = 0
+    patient_amount: Decimal = 0
+
+    model_config = ConfigDict(json_encoders={Decimal: float})
 
 
 # Sale Payment Schema

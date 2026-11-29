@@ -24,6 +24,8 @@ class PrescriptionCreate(PrescriptionBase):
 
 
 class PrescriptionUpdate(BaseModel):
+    """Correction partielle : les champs liés à la vente ne sont pas modifiables."""
+
     prescription_type: Optional[Literal["SIMPLE", "ASSURANCE"]] = None
     patient_name: Optional[str] = Field(None, min_length=1, max_length=150)
     prescriber_name: Optional[str] = Field(None, min_length=1, max_length=150)
@@ -31,6 +33,9 @@ class PrescriptionUpdate(BaseModel):
     health_structure: Optional[str] = Field(None, min_length=1, max_length=150)
     notes: Optional[str] = None
     scan_path: Optional[str] = Field(None, max_length=255)
+    correction_reason: Optional[str] = Field(
+        None, max_length=255, description="Motif obligatoire pour toute correction"
+    )
 
 
 class PrescriptionResponse(PrescriptionBase):
@@ -40,6 +45,9 @@ class PrescriptionResponse(PrescriptionBase):
     sale_number: Optional[str] = None
     customer_id: Optional[int] = None
     customer_name: Optional[str] = None
+    patient_id: Optional[int] = None
+    corrected_by: Optional[int] = None
+    correction_count: int = 0
     insurance_structure_id: Optional[int] = None
     insurance_structure_name: Optional[str] = None
     insurance_client_id: Optional[int] = None

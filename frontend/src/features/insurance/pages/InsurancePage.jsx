@@ -1,125 +1,618 @@
-﻿import React, { useState, useEffect } from 'react'
-import api from '@/lib/api'
+﻿import React, { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Shield, Plus, FileText, Printer, Receipt } from 'lucide-react'
 import { useToast } from '@/components/common/Toast'
+import { useAuth } from '@/hooks/useAuth'
 import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
 import { Label } from '@/components/ui/label.jsx'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card.jsx'
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card.jsx'
 import { Badge } from '@/components/ui/badge.jsx'
-import { Shield } from 'lucide-react'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table.jsx'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog.jsx'
+import {
+  Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
+} from '@/components/ui/select.jsx'
+import insuranceApi from '../api'
+import { formatCurrency, formatDate } from '@/lib/utils'
 
-const BASE = '/insurance'
+const TABS = [
+  { id: 'structures', label: 'Assureurs' },
+  { id: 'employers', label: 'Employeurs' },
+  { id: 'clients', label: 'Clients assurés' },
+  { id: 'sales', label: 'Ventes' },
+  { id: 'invoices', label: 'Factures' },
+  { id: 'payments', label: 'Paiements' },
+]
+
+const EMPTY_STRUCTURE = {
+  name: '', code: '', contact: '', phone: '', email: '', address: '',
+  default_rate: 0, is_active: true,
+}
+const EMPTY_EMPLOYER = { name: '', address: '', phone: '', email: '', notes: '' }
+
+const downloadBlob = (blob, filename) => {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
+}
 
 export default function InsurancePage() {
   const { addToast } = useToast()
-  const [structures, setStructures] = useState([])
-  const [clients, setClients] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [newStruct, setNewStruct] = useState({ name: '', code: '', default_rate: 0 })
-  const [newClient, setNewClient] = useState({ structure_id: '', name: '', phone: '', policy_number: '', coverage_rate: 0 })
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const canManage = ['admin', 'manager'].includes(user?.role)
 
-  const load = async () => {
+  const [tab, setTab] = useState('structures')
+  const [structures, setStructures] = useState([])
+  const [employers, setEmployers] = useState([])
+  const [clients, setClients] = useState([])
+  const [sales, setSales] = useState([])
+  const [invoices, setInvoices] = useState([])
+  const [payments, setPayments] = useState([])
+  const [loading, setLoading] = useState(false)
+
+  const [search, setSearch] = useState('')
+  const [structureFilter, setStructureFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+
+  const [dialog, setDialog] = useState(null)
+  const [form, setForm] = useState({})
+  const [saving, setSaving] = useState(false)
+
+  const [invoiceForm, setInvoiceForm] = useState({
+    insurance_structure_id: '', period_start: '', period_end: '', due_date: '', notes: '',
+  })
+  const [paymentForm, setPaymentForm] = useState({
+    insurance_structure_id: '', amount: '', method: '', reference: '', notes: '',
+  })
+
+  const showError = (error, fallback) => {
+    addToast({
+      type: 'error', title: 'Erreur',
+      message: error?.response?.data?.detail || error?.message || fallback,
+    })
+  }
+
+  const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [s, c] = await Promise.all([
-        api.get(`${BASE}/structures`),
-        api.get(`${BASE}/clients`),
-      ])
-      setStructures(s.data || [])
-      setClients(c.data || [])
-    } catch (e) {
-      addToast({ type: 'error', title: 'Erreur', message: 'Chargement impossible' })
+      const params = { search: search || undefined }
+      switch (tab) {
+        case 'structures': {
+          const r = await insuranceApi.listStructures(params)
+          setStructures(r.data || [])
+          const e = await insuranceApi.listEmployers()
+          setEmployers(e.data || [])
+          break
+        }
+        case 'employers': {
+          const r = await insuranceApi.listEmployers(params)
+          setEmployers(r.data || [])
+          break
+        }
+        case 'clients': {
+          const r = await insuranceApi.listClients({
+            ...params,
+            structure_id: structureFilter || undefined,
+          })
+          setClients(r.data || [])
+          const s = await insuranceApi.listStructures()
+          setStructures(s.data || [])
+          const e = await insuranceApi.listEmployers()
+          setEmployers(e.data || [])
+          break
+        }
+        case 'sales': {
+          const r = await insuranceApi.listSales({
+            structure_id: structureFilter || undefined,
+            status: statusFilter || undefined,
+            date_from: dateFrom || undefined,
+            date_to: dateTo || undefined,
+          })
+          setSales(Array.isArray(r.data) ? r.data : r.data?.items || [])
+          const s = await insuranceApi.listStructures()
+          setStructures(s.data || [])
+          break
+        }
+        case 'invoices': {
+          const r = await insuranceApi.listInvoices({
+            structure_id: structureFilter || undefined,
+            status: statusFilter || undefined,
+          })
+          setInvoices(r.data?.items || [])
+          const s = await insuranceApi.listStructures()
+          setStructures(s.data || [])
+          break
+        }
+        case 'payments': {
+          const r = await insuranceApi.listPayments({
+            structure_id: structureFilter || undefined,
+          })
+          setPayments(r.data?.items || [])
+          const s = await insuranceApi.listStructures()
+          setStructures(s.data || [])
+          break
+        }
+        default:
+          break
+      }
+    } catch (error) {
+      showError(error, 'Chargement impossible')
     } finally {
       setLoading(false)
     }
+  }, [tab, search, structureFilter, statusFilter, dateFrom, dateTo, addToast])
+
+  useEffect(() => { load() }, [load])
+
+  const openDialog = (kind, item = null) => {
+    setDialog({ kind, id: item?.id || null })
+    setForm(
+      item
+        ? { ...item, default_rate: Number(item.default_rate || 0) }
+        : kind === 'structure' ? { ...EMPTY_STRUCTURE } : { ...EMPTY_EMPLOYER }
+    )
   }
 
-  useEffect(() => { load() }, [])
-
-  const createStructure = async (e) => {
-    e.preventDefault()
+  const saveEntity = async (event) => {
+    event.preventDefault()
+    if (!canManage) return
+    setSaving(true)
     try {
-      await api.post(`${BASE}/structures`, { ...newStruct, default_rate: Number(newStruct.default_rate) || 0 })
-      addToast({ type: 'success', title: 'OK', message: 'Structure créée' })
-      setNewStruct({ name: '', code: '', default_rate: 0 })
+      const payload = { ...form }
+      delete payload.id
+      delete payload.created_at
+      delete payload.updated_at
+      const resource = dialog.kind === 'structure' ? 'structures' : 'employers'
+      if (dialog.id) {
+        await insuranceApi[`update${dialog.kind === 'structure' ? 'Structure' : 'Employer'}`](dialog.id, payload)
+      } else {
+        await insuranceApi[`create${dialog.kind === 'structure' ? 'Structure' : 'Employer'}`](payload)
+      }
+      addToast({ type: 'success', title: 'Enregistré', message: `${resource} mis à jour` })
+      setDialog(null)
       load()
-    } catch (e) {
-      addToast({ type: 'error', title: 'Erreur', message: e.response?.data?.detail || 'Échec' })
+    } catch (error) {
+      showError(error, 'Enregistrement impossible')
+    } finally {
+      setSaving(false)
     }
   }
 
-  const createClient = async (e) => {
-    e.preventDefault()
+  const removeEntity = async () => {
+    if (!dialog?.id || !canManage) return
+    setSaving(true)
     try {
-      await api.post(`${BASE}/clients`, {
-        ...newClient,
-        structure_id: Number(newClient.structure_id),
-        coverage_rate: Number(newClient.coverage_rate) || 0,
+      if (dialog.kind === 'structure') await insuranceApi.deleteStructure(dialog.id)
+      else await insuranceApi.deleteEmployer(dialog.id)
+      addToast({ type: 'success', title: 'Supprimé' })
+      setDialog(null)
+      load()
+    } catch (error) {
+      showError(error, 'Suppression impossible')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const generateInvoice = async (event) => {
+    event.preventDefault()
+    try {
+      const response = await insuranceApi.generateInvoice(invoiceForm)
+      addToast({
+        type: 'success', title: 'Facture générée',
+        message: response.data?.invoice_number || '',
       })
-      addToast({ type: 'success', title: 'OK', message: 'Client assuré créé' })
-      setNewClient({ structure_id: '', name: '', phone: '', policy_number: '', coverage_rate: 0 })
-      load()
-    } catch (e) {
-      addToast({ type: 'error', title: 'Erreur', message: e.response?.data?.detail || 'Échec' })
+      setTab('invoices')
+    } catch (error) {
+      showError(error, 'Génération impossible')
     }
   }
+
+  const recordPayment = async (event) => {
+    event.preventDefault()
+    try {
+      await insuranceApi.recordPayment({
+        ...paymentForm,
+        insurance_structure_id: Number(paymentForm.insurance_structure_id),
+        amount: Number(paymentForm.amount),
+      })
+      addToast({ type: 'success', title: 'Paiement enregistré' })
+      setPaymentForm({ insurance_structure_id: '', amount: '', method: '', reference: '', notes: '' })
+      load()
+    } catch (error) {
+      showError(error, 'Paiement impossible')
+    }
+  }
+
+  const changeInvoiceStatus = async (id, status) => {
+    try {
+      await insuranceApi.updateInvoiceStatus(id, status)
+      addToast({ type: 'success', title: 'Statut mis à jour' })
+      load()
+    } catch (error) {
+      showError(error, 'Mise à jour impossible')
+    }
+  }
+
+  const printInvoice = async (invoice) => {
+    try {
+      const response = await insuranceApi.getInvoice(invoice.id)
+      const data = response.data || {}
+      const lines = data.lines || []
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${data.invoice_number}</title>
+        <style>body{font-family:Arial,sans-serif;margin:24px;color:#222}table{width:100%;border-collapse:collapse;margin-top:16px}
+        th,td{border:1px solid #ccc;padding:6px;font-size:12px;text-align:left}h1{font-size:18px}</style></head><body>
+        <h1>Pharma 360 — Facture ${data.invoice_number}</h1>
+        <p>Assureur : ${data.structure_name || ''} · Période : ${data.period_start} → ${data.period_end}<br>
+        Échéance : ${data.due_date || '-'} · Statut : ${data.status || ''}</p>
+        <table><thead><tr><th>Date</th><th>Assuré</th><th>Patient</th><th>Employeur</th><th>Police</th><th>Adhérent</th><th>Prescripteur</th><th>Total</th><th>Assureur</th><th>Client</th></tr></thead>
+        <tbody>${lines.map((l) => `<tr><td>${l.sale_date ? formatDate(l.sale_date) : ''}</td><td>${l.assured_name || ''}</td><td>${l.patient_name || ''}</td><td>${l.employer_name || ''}</td><td>${l.policy_number || ''}</td><td>${l.member_number || ''}</td><td>${l.prescriber_name || ''}</td><td>${formatCurrency(l.total_amount)}</td><td>${formatCurrency(l.insurance_amount)}</td><td>${formatCurrency(l.patient_amount)}</td></tr>`).join('')}</tbody></table>
+        <p style="text-align:right;margin-top:16px"><strong>Total assureur : ${formatCurrency(data.insurance_amount)}</strong><br>
+        Payé : ${formatCurrency(data.paid_amount)} · Solde : ${formatCurrency(data.remaining)}</p>
+        <script>window.print()</script></body></html>`
+      const win = window.open('', '_blank')
+      if (!win) throw new Error('Autorisez les pop-ups pour imprimer')
+      win.document.write(html)
+      win.document.close()
+    } catch (error) {
+      showError(error, 'Impression impossible')
+    }
+  }
+
+  const exportCsv = (rows, filename, headers) => {
+    if (!rows.length) return
+    const escapeCsv = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`
+    const csv = [headers.map(escapeCsv).join(';'), ...rows.map((row) => row.map(escapeCsv).join(';'))].join('\n')
+    downloadBlob(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }), filename)
+  }
+
+  const filters = (
+    <div className="mb-4 flex flex-wrap items-end gap-2">
+      <div className="min-w-[180px] flex-1">
+        <Label>Recherche</Label>
+        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nom, téléphone, police…" />
+      </div>
+      {(tab === 'clients' || tab === 'sales' || tab === 'invoices' || tab === 'payments') && (
+        <div className="min-w-[160px]">
+          <Label>Assureur</Label>
+          <Select value={structureFilter} onValueChange={setStructureFilter}>
+            <SelectTrigger><SelectValue placeholder="Tous" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">Tous</SelectItem>
+              {structures.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      {(tab === 'sales' || tab === 'invoices') && (
+        <div className="min-w-[140px]">
+          <Label>Statut</Label>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger><SelectValue placeholder="Tous" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">Tous</SelectItem>
+              {(tab === 'sales'
+                ? ['pending', 'paid', 'cancelled', 'refunded']
+                : ['Brouillon', 'Emise', 'Envoyee', 'Partiellement payee', 'Payee', 'Annulee', 'En litige']
+              ).map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      {tab === 'sales' && (
+        <>
+          <div><Label>Du</Label><Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /></div>
+          <div><Label>Au</Label><Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} /></div>
+        </>
+      )}
+    </div>
+  )
 
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Shield className="h-5 w-5 text-primary-600" /> Assurances
-          </CardTitle>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2"><Shield className="h-5 w-5 text-primary-600" />Assurance</CardTitle>
+            <CardDescription>
+              Assureurs, employeurs et clients assurés (fiche Client) · ventes, factures et recouvrement.
+            </CardDescription>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => navigate('/customers')}>
+            Gérer les clients
+          </Button>
         </CardHeader>
+        <CardContent>
+          <div className="mb-4 flex flex-wrap gap-1 border-b pb-2">
+            {TABS.map((item) => (
+              <Button
+                key={item.id}
+                variant={tab === item.id ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setTab(item.id)}
+              >
+                {item.label}
+              </Button>
+            ))}
+          </div>
+          {filters}
+
+          {loading && <p className="text-sm text-gray-500">Chargement…</p>}
+
+          {tab === 'structures' && (
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="font-semibold">Assureurs</h3>
+                {canManage && <Button size="sm" onClick={() => openDialog('structure')}><Plus className="mr-1 h-4 w-4" />Ajouter</Button>}
+              </div>
+              <Table>
+                <TableHeader><TableRow><TableHead>Nom</TableHead><TableHead>Code</TableHead><TableHead>Taux défaut</TableHead><TableHead>Contact</TableHead><TableHead>Statut</TableHead><TableHead /></TableRow></TableHeader>
+                <TableBody>
+                  {structures.map((s) => (
+                    <TableRow key={s.id}>
+                      <TableCell>{s.name}</TableCell><TableCell>{s.code || '-'}</TableCell>
+                      <TableCell>{Number(s.default_rate || 0)}%</TableCell>
+                      <TableCell>{s.contact || s.phone || '-'}</TableCell>
+                      <TableCell><Badge variant={s.is_active ? 'success' : 'secondary'}>{s.is_active ? 'Actif' : 'Inactif'}</Badge></TableCell>
+                      <TableCell className="text-right">
+                        {canManage && (
+                          <>
+                            <Button variant="ghost" size="sm" onClick={() => openDialog('structure', s)}>Modifier</Button>
+                            <Button variant="ghost" size="sm" className="text-danger-500" onClick={() => setDialog({ kind: 'structure', id: s.id, delete: true })}>Supprimer</Button>
+                          </>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+
+          {tab === 'employers' && (
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="font-semibold">Employeurs</h3>
+                {canManage && <Button size="sm" onClick={() => openDialog('employer')}><Plus className="mr-1 h-4 w-4" />Ajouter</Button>}
+              </div>
+              <Table>
+                <TableHeader><TableRow><TableHead>Nom</TableHead><TableHead>Téléphone</TableHead><TableHead>Email</TableHead><TableHead>Adresse</TableHead><TableHead /></TableRow></TableHeader>
+                <TableBody>
+                  {employers.map((e) => (
+                    <TableRow key={e.id}>
+                      <TableCell>{e.name}</TableCell><TableCell>{e.phone || '-'}</TableCell>
+                      <TableCell>{e.email || '-'}</TableCell><TableCell>{e.address || '-'}</TableCell>
+                      <TableCell className="text-right">
+                        {canManage && (
+                          <>
+                            <Button variant="ghost" size="sm" onClick={() => openDialog('employer', e)}>Modifier</Button>
+                            <Button variant="ghost" size="sm" className="text-danger-500" onClick={() => setDialog({ kind: 'employer', id: e.id, delete: true })}>Supprimer</Button>
+                          </>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+
+          {tab === 'clients' && (
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="font-semibold">Clients assurés</h3>
+                <Button size="sm" variant="outline" onClick={() => navigate('/customers')}>
+                  Créer depuis la fiche Client
+                </Button>
+              </div>
+              <Table>
+                <TableHeader><TableRow><TableHead>Client</TableHead><TableHead>Assureur</TableHead><TableHead>Employeur</TableHead><TableHead>Police</TableHead><TableHead>Adhérent</TableHead><TableHead>Taux</TableHead><TableHead>Catégories couvertes</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {clients.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell>{c.name}<br /><span className="text-xs text-gray-500">{c.phone || ''}</span></TableCell>
+                      <TableCell>{c.structure_name || '-'}</TableCell>
+                      <TableCell>{c.employer_name || '-'}</TableCell>
+                      <TableCell>{c.policy_number || '-'}</TableCell>
+                      <TableCell>{c.member_number || '-'}</TableCell>
+                      <TableCell>{Number(c.coverage_rate || 0)}%</TableCell>
+                      <TableCell>{(c.covered_category_names || []).join(', ') || 'Toutes'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+
+          {tab === 'sales' && (
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="font-semibold">Ventes sous assurance</h3>
+                <Button variant="outline" size="sm" onClick={() => exportCsv(
+                  sales.map((s) => [s.sale_number, s.created_at, s.customer_name, s.insurer_snapshot || s.structure_name, s.total, s.insurance_amount, s.patient_amount, s.status]),
+                  'ventes-assurance.csv',
+                  ['N°', 'Date', 'Client', 'Assureur', 'Total', 'Part assureur', 'Part client', 'Statut'],
+                )}><Printer className="mr-1 h-4 w-4" />Exporter</Button>
+              </div>
+              <Table>
+                <TableHeader><TableRow><TableHead>N°</TableHead><TableHead>Date</TableHead><TableHead>Assuré</TableHead><TableHead>Assureur</TableHead><TableHead>Employeur</TableHead><TableHead>Total</TableHead><TableHead>Assureur</TableHead><TableHead>Client</TableHead><TableHead>Statut</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {sales.map((s) => (
+                    <TableRow key={s.id}>
+                      <TableCell>{s.sale_number}</TableCell>
+                      <TableCell>{s.created_at ? formatDate(s.created_at) : '-'}</TableCell>
+                      <TableCell>{s.insured_customer_name || s.customer_name || '-'}</TableCell>
+                      <TableCell>{s.insurer_snapshot || s.structure_name || '-'}</TableCell>
+                      <TableCell>{s.employer_snapshot || '-'}</TableCell>
+                      <TableCell>{formatCurrency(s.total)}</TableCell>
+                      <TableCell>{formatCurrency(s.insurance_amount)}</TableCell>
+                      <TableCell>{formatCurrency(s.patient_amount)}</TableCell>
+                      <TableCell>{s.status}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+
+          {tab === 'invoices' && (
+            <div className="space-y-4">
+              {canManage && (
+                <Card>
+                  <CardHeader><CardTitle className="text-base"><FileText className="mr-2 inline h-4 w-4" />Générer une facture</CardTitle></CardHeader>
+                  <CardContent>
+                    <form onSubmit={generateInvoice} className="grid grid-cols-1 gap-3 md:grid-cols-5">
+                      <div><Label>Assureur</Label>
+                        <Select value={invoiceForm.insurance_structure_id} onValueChange={(v) => setInvoiceForm({ ...invoiceForm, insurance_structure_id: v })}>
+                          <SelectTrigger><SelectValue placeholder="Choisir" /></SelectTrigger>
+                          <SelectContent>{structures.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}</SelectContent>
+                        </Select>
+                      </div>
+                      <div><Label>Du</Label><Input type="date" required value={invoiceForm.period_start} onChange={(e) => setInvoiceForm({ ...invoiceForm, period_start: e.target.value })} /></div>
+                      <div><Label>Au</Label><Input type="date" required value={invoiceForm.period_end} onChange={(e) => setInvoiceForm({ ...invoiceForm, period_end: e.target.value })} /></div>
+                      <div><Label>Échéance</Label><Input type="date" value={invoiceForm.due_date} onChange={(e) => setInvoiceForm({ ...invoiceForm, due_date: e.target.value })} /></div>
+                      <div className="flex items-end"><Button type="submit" className="w-full">Générer</Button></div>
+                    </form>
+                  </CardContent>
+                </Card>
+              )}
+              <Table>
+                <TableHeader><TableRow><TableHead>N°</TableHead><TableHead>Assureur</TableHead><TableHead>Période</TableHead><TableHead>Montant</TableHead><TableHead>Payé</TableHead><TableHead>Solde</TableHead><TableHead>Statut</TableHead><TableHead /></TableRow></TableHeader>
+                <TableBody>
+                  {invoices.map((inv) => (
+                    <TableRow key={inv.id}>
+                      <TableCell>{inv.invoice_number}</TableCell>
+                      <TableCell>{inv.structure_name || '-'}</TableCell>
+                      <TableCell>{inv.period_start} → {inv.period_end}</TableCell>
+                      <TableCell>{formatCurrency(inv.insurance_amount)}</TableCell>
+                      <TableCell>{formatCurrency(inv.paid_amount)}</TableCell>
+                      <TableCell>{formatCurrency(inv.remaining)}</TableCell>
+                      <TableCell><Badge variant={['Payee', 'Partiellement payee'].includes(inv.status) ? 'success' : 'warning'}>{inv.status}</Badge></TableCell>
+                      <TableCell className="text-right">
+                        <Button variant="ghost" size="sm" onClick={() => printInvoice(inv)}><Printer className="mr-1 h-4 w-4" />Imprimer</Button>
+                        {canManage && (
+                          <Select value="" onValueChange={(v) => changeInvoiceStatus(inv.id, v)}>
+                            <SelectTrigger className="h-8 w-32"><SelectValue placeholder="Statut" /></SelectTrigger>
+                            <SelectContent>
+                              {['Emise', 'Envoyee', 'Payee', 'Annulee', 'En litige'].map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+
+          {tab === 'payments' && (
+            <div>
+              {canManage && (
+                <Card className="mb-4">
+                  <CardHeader><CardTitle className="text-base"><Receipt className="mr-2 inline h-4 w-4" />Enregistrer un paiement / recouvrement</CardTitle></CardHeader>
+                  <CardContent>
+                    <form onSubmit={recordPayment} className="grid grid-cols-1 gap-3 md:grid-cols-6">
+                      <div><Label>Assureur</Label>
+                        <Select value={paymentForm.insurance_structure_id} onValueChange={(v) => setPaymentForm({ ...paymentForm, insurance_structure_id: v })}>
+                          <SelectTrigger><SelectValue placeholder="Choisir" /></SelectTrigger>
+                          <SelectContent>{structures.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}</SelectContent>
+                        </Select>
+                      </div>
+                      <div><Label>Montant</Label><Input type="number" min="0" step="0.01" required value={paymentForm.amount} onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })} /></div>
+                      <div><Label>Méthode</Label><Input value={paymentForm.method} onChange={(e) => setPaymentForm({ ...paymentForm, method: e.target.value })} placeholder="Chèque, virement…" /></div>
+                      <div><Label>Référence</Label><Input value={paymentForm.reference} onChange={(e) => setPaymentForm({ ...paymentForm, reference: e.target.value })} /></div>
+                      <div><Label>Notes</Label><Input value={paymentForm.notes} onChange={(e) => setPaymentForm({ ...paymentForm, notes: e.target.value })} /></div>
+                      <div className="flex items-end"><Button type="submit" className="w-full">Enregistrer</Button></div>
+                    </form>
+                  </CardContent>
+                </Card>
+              )}
+              <Table>
+                <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Assureur</TableHead><TableHead>Montant</TableHead><TableHead>Méthode</TableHead><TableHead>Référence</TableHead><TableHead>Notes</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {payments.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell>{p.created_at ? formatDate(p.created_at) : '-'}</TableCell>
+                      <TableCell>{p.structure_name || '-'}</TableCell>
+                      <TableCell>{formatCurrency(p.amount)}</TableCell>
+                      <TableCell>{p.method || '-'}</TableCell>
+                      <TableCell>{p.reference || '-'}</TableCell>
+                      <TableCell>{p.notes || '-'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
       </Card>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader><CardTitle>Structures</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            <form onSubmit={createStructure} className="space-y-2">
-              <Input placeholder="Nom" value={newStruct.name} onChange={(e) => setNewStruct({ ...newStruct, name: e.target.value })} required />
-              <Input placeholder="Code" value={newStruct.code} onChange={(e) => setNewStruct({ ...newStruct, code: e.target.value })} />
-              <Input type="number" placeholder="Taux défaut %" value={newStruct.default_rate} onChange={(e) => setNewStruct({ ...newStruct, default_rate: e.target.value })} />
-              <Button type="submit" size="sm">Ajouter structure</Button>
+      {dialog && !dialog.delete && (
+        <Dialog open onOpenChange={(open) => !open && setDialog(null)}>
+          <DialogContent>
+            <form onSubmit={saveEntity}>
+              <DialogHeader>
+                <DialogTitle>{dialog.id ? 'Modifier' : 'Ajouter'} {dialog.kind === 'structure' ? 'un assureur' : 'un employeur'}</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3 py-4">
+                <div><Label>Nom *</Label><Input required value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+                {dialog.kind === 'structure' ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div><Label>Code</Label><Input value={form.code || ''} onChange={(e) => setForm({ ...form, code: e.target.value })} /></div>
+                      <div><Label>Taux par défaut (%)</Label><Input type="number" min="0" max="100" value={form.default_rate || 0} onChange={(e) => setForm({ ...form, default_rate: e.target.value })} /></div>
+                    </div>
+                    <div><Label>Contact</Label><Input value={form.contact || ''} onChange={(e) => setForm({ ...form, contact: e.target.value })} /></div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div><Label>Téléphone</Label><Input value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
+                      <div><Label>Email</Label><Input value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
+                    </div>
+                    <div><Label>Adresse</Label><Input value={form.address || ''} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={Boolean(form.is_active)} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
+                      Actif
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div><Label>Téléphone</Label><Input value={form.phone || ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
+                      <div><Label>Email</Label><Input value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
+                    </div>
+                    <div><Label>Adresse</Label><Input value={form.address || ''} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
+                    <div><Label>Notes</Label><Input value={form.notes || ''} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
+                  </>
+                )}
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setDialog(null)}>Annuler</Button>
+                <Button type="submit" disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer'}</Button>
+              </DialogFooter>
             </form>
-            <div className="space-y-1 max-h-64 overflow-auto">
-              {structures.map((s) => (
-                <div key={s.id} className="flex items-center justify-between border rounded p-2 text-sm">
-                  <span>{s.name}</span>
-                  <Badge variant="secondary">{s.default_rate}%</Badge>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+          </DialogContent>
+        </Dialog>
+      )}
 
-        <Card>
-          <CardHeader><CardTitle>Clients assurés</CardTitle></CardHeader>
-          <CardContent className="space-y-3">
-            <form onSubmit={createClient} className="space-y-2">
-              <select className="w-full border rounded p-2 text-sm" value={newClient.structure_id} onChange={(e) => setNewClient({ ...newClient, structure_id: e.target.value })} required>
-                <option value="">Structure…</option>
-                {structures.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-              <Input placeholder="Nom client" value={newClient.name} onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} required />
-              <Input placeholder="Téléphone" value={newClient.phone} onChange={(e) => setNewClient({ ...newClient, phone: e.target.value })} />
-              <Input placeholder="N° police/matricule" value={newClient.policy_number} onChange={(e) => setNewClient({ ...newClient, policy_number: e.target.value })} />
-              <Input type="number" placeholder="Taux %" value={newClient.coverage_rate} onChange={(e) => setNewClient({ ...newClient, coverage_rate: e.target.value })} />
-              <Button type="submit" size="sm">Ajouter client assuré</Button>
-            </form>
-            <div className="space-y-1 max-h-64 overflow-auto">
-              {clients.map((c) => (
-                <div key={c.id} className="border rounded p-2 text-sm">
-                  <div className="font-medium">{c.name} <Badge variant="secondary">{c.coverage_rate}%</Badge></div>
-                  <div className="text-xs text-gray-500">{c.structure_name} · {c.policy_number || '-'}</div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      {dialog?.delete && (
+        <Dialog open onOpenChange={(open) => !open && setDialog(null)}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Confirmer la suppression</DialogTitle></DialogHeader>
+            <p className="py-4 text-sm text-gray-600">Cette action est irréversible.</p>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDialog(null)}>Annuler</Button>
+              <Button variant="destructive" onClick={removeEntity} disabled={saving}>Supprimer</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }

@@ -46,19 +46,48 @@ def normalize_rate(rate) -> Decimal:
     return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def category_is_covered(category_id, covered_category_ids=None) -> bool:
+    """Vrai si la catégorie du produit est couverte par l'assuré.
+
+    ``covered_category_ids=None`` signifie « pas de filtre de catégorie »
+    (vente normale ou assuré sans restriction explicite). Dès qu'une liste est
+    fournie, une catégorie absente de cette liste — ou un produit sans
+    catégorie — n'est pas remboursée.
+    """
+    if covered_category_ids is None:
+        return True
+    if category_id is None:
+        return False
+    try:
+        allowed = {int(value) for value in covered_category_ids}
+    except (TypeError, ValueError):
+        return False
+    # Une liste vide signifie « aucune restriction renseignée » sur la fiche
+    # client : toutes les catégories restent remboursables.
+    if not allowed:
+        return True
+    try:
+        return int(category_id) in allowed
+    except (TypeError, ValueError):
+        return False
+
+
 def effective_insurance_rate(
     *,
     is_reimbursable: bool = True,
     insurance_mode: bool = False,
     coverage_rate=0,
+    category_covered: Optional[bool] = None,
 ) -> Decimal:
     """Taux réellement appliqué à une ligne.
 
-    Le mode assurance et l'éligibilité produit sont tous deux nécessaires.
-    Un produit ``is_reimbursable=False`` est donc forcé à 0 %, même si le
-    client bénéficie d'un taux élevé.
+    Le mode assurance, l'éligibilité produit et la catégorie couverte par
+    l'assuré sont tous nécessaires. Un produit non éligible ou hors catégorie
+    est forcé à 0 %, même si le client bénéficie d'un taux élevé.
     """
     if not insurance_mode or not is_reimbursable:
+        return ZERO
+    if category_covered is False:
         return ZERO
     return normalize_rate(coverage_rate)
 
@@ -75,6 +104,7 @@ class LinePricing:
     insurance_amount: Decimal
     patient_amount: Decimal
     is_reimbursable: bool
+    category_covered: bool = True
 
 
 def price_line(
@@ -86,6 +116,9 @@ def price_line(
     is_reimbursable: bool = True,
     insurance_mode: bool = False,
     coverage_rate=0,
+    category_covered: Optional[bool] = None,
+    category_id=None,
+    covered_category_ids=None,
 ) -> LinePricing:
     """Calcule une ligne : sous-total, TVA, total, part assurance et part client.
 
@@ -98,10 +131,16 @@ def price_line(
     tax_amount = money(subtotal * line_tax_rate / HUNDRED)
     total = money(subtotal + tax_amount)
 
+    covered = (
+        bool(category_covered)
+        if category_covered is not None
+        else category_is_covered(category_id, covered_category_ids)
+    )
     rate = effective_insurance_rate(
         is_reimbursable=is_reimbursable,
         insurance_mode=insurance_mode,
         coverage_rate=coverage_rate,
+        category_covered=covered,
     )
     insurance_amount = money(subtotal * rate / HUNDRED)
     if insurance_amount > total:
@@ -117,6 +156,7 @@ def price_line(
         insurance_amount=insurance_amount,
         patient_amount=patient_amount,
         is_reimbursable=bool(is_reimbursable),
+        category_covered=covered,
     )
 
 

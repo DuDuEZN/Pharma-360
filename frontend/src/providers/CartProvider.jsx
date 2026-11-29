@@ -20,6 +20,8 @@ export const getItemUnitPrice = (item) => {
 // Quantité maximale vendable sur une ligne : boîtes scellées pour 'box',
 // unités déjà reconditionnées + unités encore en boîtes pour 'bulk'.
 export const getItemMaxQuantity = (item) => {
+  // Une précommande n'est pas limitée au stock physique disponible.
+  if (item?.isPreorder) return Infinity;
   const unitsPerBox = Number(item?.product?.units_per_box ?? 1) || 1;
   if ((item?.saleUnit || 'box') === 'bulk') {
     return (
@@ -64,11 +66,12 @@ export const CartProvider = ({ children }) => {
     });
   }, []);
 
-  const removeItem = useCallback((productId, batchId, saleUnit = 'box') => {
+  const removeItem = useCallback((productId, batchId, saleUnit = 'box', isPreorder = false) => {
     setItems(prevItems =>
       prevItems.filter(item =>
         !(
           item.product.id === productId &&
+          Boolean(item.isPreorder) === Boolean(isPreorder) &&
           item.batch?.id === batchId &&
           (item.saleUnit || 'box') === saleUnit
         )
@@ -76,9 +79,9 @@ export const CartProvider = ({ children }) => {
     );
   }, []);
 
-  const updateItemQuantity = useCallback((productId, batchId, saleUnit, newQuantity) => {
+  const updateItemQuantity = useCallback((productId, batchId, saleUnit, newQuantity, isPreorder = false) => {
     if (newQuantity <= 0) {
-      removeItem(productId, batchId, saleUnit);
+      removeItem(productId, batchId, saleUnit, isPreorder);
       return;
     }
 
@@ -86,6 +89,7 @@ export const CartProvider = ({ children }) => {
       prevItems.map(item => {
         if (
           item.product.id !== productId ||
+          Boolean(item.isPreorder) !== Boolean(isPreorder) ||
           item.batch?.id !== batchId ||
           (item.saleUnit || 'box') !== saleUnit
         ) return item;

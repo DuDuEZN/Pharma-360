@@ -66,6 +66,73 @@ def test_aggregate_sale_prorates_discount_and_insurance():
     assert totals.patient_amount == Decimal("8.00")
 
 
+def test_category_coverage_restricts_insurance():
+    covered = rules.price_line(
+        unit_price="10.00",
+        quantity=1,
+        tax_rate=0,
+        insurance_mode=True,
+        coverage_rate=80,
+        category_id=3,
+        covered_category_ids=[3, 5],
+    )
+    assert covered.category_covered is True
+    assert covered.insurance_amount == Decimal("8.00")
+
+    excluded = rules.price_line(
+        unit_price="10.00",
+        quantity=1,
+        tax_rate=0,
+        insurance_mode=True,
+        coverage_rate=80,
+        category_id=9,
+        covered_category_ids=[3, 5],
+    )
+    assert excluded.category_covered is False
+    assert excluded.insurance_rate == Decimal("0.00")
+    assert excluded.insurance_amount == Decimal("0.00")
+    assert excluded.patient_amount == excluded.total
+
+
+def test_product_without_category_not_reimbursed():
+    result = rules.price_line(
+        unit_price="10.00",
+        quantity=1,
+        insurance_mode=True,
+        coverage_rate=100,
+        category_id=None,
+        covered_category_ids=[1],
+    )
+    assert result.category_covered is False
+    assert result.insurance_amount == Decimal("0.00")
+
+
+def test_no_category_filter_reimburses_all():
+    result = rules.price_line(
+        unit_price="10.00",
+        quantity=1,
+        insurance_mode=True,
+        coverage_rate=50,
+        category_id=None,
+        covered_category_ids=None,
+    )
+    assert result.category_covered is True
+    assert result.insurance_amount == Decimal("5.00")
+
+
+def test_empty_category_list_means_no_restriction():
+    result = rules.price_line(
+        unit_price="10.00",
+        quantity=1,
+        insurance_mode=True,
+        coverage_rate=50,
+        category_id=7,
+        covered_category_ids=[],
+    )
+    assert result.category_covered is True
+    assert result.insurance_amount == Decimal("5.00")
+
+
 def test_prescription_required_only_if_product_requires():
     class P:
         requires_prescription = False

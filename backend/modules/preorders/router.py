@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...core.database import get_db
 from ...core.security import RBACUtils, get_current_user
 from ...models.notification import Notification
+from ...models.preorder import Preorder
 from ...models.user import User
 from .schemas import (
     CancelPreorderRequest,
@@ -45,6 +46,17 @@ def _require_cashier(user: User) -> None:
         raise HTTPException(status_code=403, detail="Accès caisse requis")
 
 
+def _require_preorder_access(user: User) -> None:
+    """Vendeur ou caissier : les deux roles suivent le cycle de retrait."""
+    if not (
+        RBACUtils.has_permission(user.role, "seller")
+        or RBACUtils.has_permission(user.role, "cashier")
+    ):
+        raise HTTPException(
+            status_code=403, detail="Accès réservé aux vendeurs et à la caisse"
+        )
+
+
 @router.get("/", response_model=PreorderListResponse)
 async def list_preorders(
     status_filter: Optional[str] = Query(None, alias="status"),
@@ -54,7 +66,7 @@ async def list_preorders(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_cashier(current_user)
+    _require_preorder_access(current_user)
     return await PreorderService.list(
         db,
         status_filter=status_filter,
@@ -69,7 +81,7 @@ async def preparation(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_seller(current_user)
+    _require_preorder_access(current_user)
     return await PreorderService.preparation(db)
 
 
@@ -119,7 +131,7 @@ async def lookup(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_cashier(current_user)
+    _require_preorder_access(current_user)
     preorder = await PreorderService.get_by_pickup_code(db, pickup_code)
     if preorder is None:
         raise HTTPException(status_code=404, detail="Code de retrait inconnu")
@@ -133,12 +145,21 @@ async def preorder_receipt(
     current_user: User = Depends(get_current_user),
 ):
     """Second reçu imprimable remis au client lors d'une précommande."""
-    _require_cashier(current_user)
-    preorder = await PreorderService.get(db, preorder_id)
+    _require_preorder_access(current_user)
+    from sqlalchemy.orm import selectinload
+    preorder = (
+        await db.execute(
+            select(Preorder)
+            .options(selectinload(Preorder.product), selectinload(Preorder.sale))
+            .where(Preorder.id == preorder_id)
+        )
+    ).scalar_one_or_none()
     if preorder is None:
         raise HTTPException(status_code=404, detail="Précommande introuvable")
 
     created = preorder.created_at.strftime("%d/%m/%Y %H:%M") if preorder.created_at else "-"
+    product_name = preorder.product.name if preorder.product is not None else "-"
+    sale_number = preorder.sale.sale_number if preorder.sale is not None else "-"
     html = f"""<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -167,14 +188,14 @@ async def preorder_receipt(
     <strong>Client :</strong> {escape(str(preorder.customer_name))}<br>
     <strong>Téléphone :</strong> {escape(str(preorder.customer_phone))}<br>
     <strong>Date :</strong> {escape(created)}<br>
-    <strong>Référence vente :</strong> {escape(str(preorder.sale_number or '-'))}</p>
+    <strong>Référence vente :</strong> {escape(str(sale_number))}</p>
   </div>
 
   <table>
     <thead><tr><th>Produit</th><th style="width:90px;text-align:center">Quantité</th></tr></thead>
     <tbody>
       <tr>
-        <td>{escape(str(preorder.product_name or ''))}</td>
+        <td>{escape(str(product_name))}</td>
         <td style="text-align:center">{escape(str(preorder.quantity))}</td>
       </tr>
     </tbody>
@@ -194,7 +215,7 @@ async def get_preorder(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_cashier(current_user)
+    _require_preorder_access(current_user)
     preorder = await PreorderService.get(db, preorder_id)
     if preorder is None:
         raise HTTPException(status_code=404, detail="Précommande introuvable")
@@ -207,7 +228,7 @@ async def mark_available(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_seller(current_user)
+    _require_preorder_access(current_user)
     try:
         preorder = await PreorderService.mark_available(db, preorder_id)
     except ValueError as exc:
@@ -223,7 +244,7 @@ async def mark_called(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_seller(current_user)
+    _require_preorder_access(current_user)
     try:
         preorder = await PreorderService.mark_called(
             db, preorder_id, user_id=current_user.id
@@ -241,7 +262,7 @@ async def deliver(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_cashier(current_user)
+    _require_preorder_access(current_user)
     try:
         preorder = await PreorderService.deliver(
             db, preorder_id, user_id=current_user.id
@@ -260,7 +281,7 @@ async def cancel(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _require_seller(current_user)
+    _require_preorder_access(current_user)
     try:
         preorder = await PreorderService.cancel(
             db, preorder_id, reason=body.reason if body else None

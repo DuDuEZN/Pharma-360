@@ -24,7 +24,14 @@ from .schemas import (
 )
 from .service import EmployerService, InsuranceService
 from .billing_service import BillingService
-from .billing_schemas import InvoiceGenerateRequest, InvoiceListResponse, InvoiceResponse, PaymentCreate
+from .billing_schemas import (
+    InvoiceGenerateRequest,
+    InvoiceListResponse,
+    InvoiceResponse,
+    PaymentCreate,
+    PaymentListResponse,
+    PaymentResponse,
+)
 
 router = APIRouter(prefix="/insurance", tags=["insurance"])
 
@@ -186,9 +193,6 @@ async def delete_employer(
     return None
 
 
-from .billing_schemas import InvoiceGenerateRequest, InvoiceListResponse, InvoiceResponse, PaymentCreate
-from .billing_service import BillingService
-
 @router.get("/invoices", response_model=InvoiceListResponse)
 async def list_invoices(
     structure_id: Optional[int] = None,
@@ -211,6 +215,7 @@ async def generate_invoice(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    _require_manager(current_user)
     from datetime import datetime as _dt
     try:
         ps = _dt.strptime(data.period_start, "%Y-%m-%d").date()
@@ -252,6 +257,7 @@ async def update_invoice_status(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    _require_manager(current_user)
     try:
         inv = await BillingService.update_status(db, invoice_id, body.get("status"))
     except ValueError as e:
@@ -263,12 +269,31 @@ async def update_invoice_status(
     resp.remaining = inv.remaining
     return resp
 
+@router.get("/payments", response_model=PaymentListResponse)
+async def list_payments(
+    structure_id: Optional[int] = None,
+    limit: int = 200,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    rows = await BillingService.list_payments(
+        db, structure_id=structure_id, limit=limit
+    )
+    items = []
+    for row in rows:
+        resp = PaymentResponse.model_validate(row)
+        resp.structure_name = row.structure.name if row.structure is not None else None
+        items.append(resp)
+    return PaymentListResponse(items=items, total=len(items))
+
+
 @router.post("/payments", status_code=status.HTTP_201_CREATED)
 async def record_payment(
     data: PaymentCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    _require_manager(current_user)
     try:
         pay = await BillingService.record_payment(
             db, structure_id=data.insurance_structure_id, amount=data.amount,

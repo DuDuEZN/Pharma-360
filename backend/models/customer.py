@@ -6,13 +6,44 @@ SQLAlchemy model for customers table
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, func
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Table,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
 
 if TYPE_CHECKING:
+    from .category import Category
     from .sale import Sale
+
+
+# Catégories de produits prises en charge pour un client assuré.
+customer_insurance_categories = Table(
+    "customer_insurance_categories",
+    Base.metadata,
+    Column(
+        "customer_id",
+        Integer,
+        ForeignKey("customers.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column(
+        "category_id",
+        Integer,
+        ForeignKey("categories.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+)
 
 
 class Customer(Base):
@@ -67,6 +98,15 @@ class Customer(Base):
     sales: Mapped[list["Sale"]] = relationship(
         "Sale", back_populates="customer", foreign_keys="Sale.customer_id"
     )
+    covered_categories: Mapped[list["Category"]] = relationship(
+        secondary=customer_insurance_categories,
+        lazy="selectin",
+    )
+
+    @property
+    def covered_category_ids(self) -> list[int]:
+        """Identifiants des catégories remboursées pour cet assuré."""
+        return [category.id for category in self.covered_categories]
 
     # Constraints
     __table_args__ = ({"comment": "Pharmacy customers for sales tracking"},)

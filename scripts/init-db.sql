@@ -667,6 +667,15 @@ ALTER TABLE sales ADD COLUMN IF NOT EXISTS insurance_rate NUMERIC(5, 2) NOT NULL
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS insurance_amount NUMERIC(12, 2) NOT NULL DEFAULT 0;
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS patient_amount NUMERIC(12, 2) NOT NULL DEFAULT 0;
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS has_preorder BOOLEAN NOT NULL DEFAULT FALSE;
+-- Snapshot d'assurance figé à la validation caisse (aucune modification
+-- ultérieure de la fiche client ne doit affecter ces ventes).
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS insured_customer_id INTEGER;
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS insured_customer_name VARCHAR(150);
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS insurer_snapshot VARCHAR(150);
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS employer_snapshot VARCHAR(150);
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS policy_number_snapshot VARCHAR(80);
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS member_number_snapshot VARCHAR(80);
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS covered_categories_snapshot TEXT;
 
 CREATE TABLE IF NOT EXISTS prescriptions (
     id SERIAL PRIMARY KEY,
@@ -724,13 +733,6 @@ CREATE INDEX IF NOT EXISTS idx_preorders_status ON preorders(status);
 -- =============================================================================
 -- 6ter. PATIENT + EMPLOYEUR + CLIENT ASSURE
 -- =============================================================================
-ALTER TABLE customers ADD COLUMN IF NOT EXISTS is_insured BOOLEAN NOT NULL DEFAULT FALSE;
-ALTER TABLE customers ADD COLUMN IF NOT EXISTS insurance_structure_id INTEGER REFERENCES insurance_structures(id) ON DELETE SET NULL;
-ALTER TABLE customers ADD COLUMN IF NOT EXISTS employer_id INTEGER REFERENCES employers(id) ON DELETE SET NULL;
-ALTER TABLE customers ADD COLUMN IF NOT EXISTS policy_number VARCHAR(80);
-ALTER TABLE customers ADD COLUMN IF NOT EXISTS member_number VARCHAR(80);
-ALTER TABLE customers ADD COLUMN IF NOT EXISTS coverage_rate NUMERIC(5, 2) NOT NULL DEFAULT 0;
-
 CREATE TABLE IF NOT EXISTS employers (
     id SERIAL PRIMARY KEY,
     name VARCHAR(150) UNIQUE NOT NULL,
@@ -757,6 +759,27 @@ CREATE TABLE IF NOT EXISTS patients (
 );
 CREATE INDEX IF NOT EXISTS idx_patients_name ON patients(name);
 CREATE INDEX IF NOT EXISTS idx_patients_client ON patients(client_id);
+CREATE INDEX IF NOT EXISTS idx_patients_insured_client ON patients(insured_client_id);
+
+-- Catégories de produits couvertes par un client assuré.
+CREATE TABLE IF NOT EXISTS customer_insurance_categories (
+    customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+    category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+    PRIMARY KEY (customer_id, category_id)
+);
+
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS is_insured BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS insurance_structure_id INTEGER REFERENCES insurance_structures(id) ON DELETE SET NULL;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS employer_id INTEGER REFERENCES employers(id) ON DELETE SET NULL;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS policy_number VARCHAR(80);
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS member_number VARCHAR(80);
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS coverage_rate NUMERIC(5, 2) NOT NULL DEFAULT 0;
+
+-- Patient identifié et traces de correction sur les ordonnances.
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS patient_id INTEGER REFERENCES patients(id) ON DELETE SET NULL;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS corrected_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS correction_count INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS idx_prescriptions_patient ON prescriptions(patient_id);
 
 -- =============================================================================
 -- 7. MESSAGE DE CONFIRMATION

@@ -25,6 +25,8 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { useToast } from '@/components/common/Toast'
 import { useAuth } from '@/hooks/useAuth'
 import customersApi from '../api'
+import insuranceApi from '../../insurance/api'
+import { catalogApi } from '../../catalog/api'
 import api from '@/lib/api'
 import { cn, formatCurrency, formatDate } from '@/lib/utils'
 
@@ -47,6 +49,13 @@ const EMPTY_FORM = {
   country: 'Bénin',
   tax_id: '',
   loyalty_points: 0,
+  is_insured: false,
+  insurance_structure_id: '',
+  employer_id: '',
+  policy_number: '',
+  member_number: '',
+  coverage_rate: 0,
+  covered_category_ids: [],
 }
 
 const STATUS_LABELS = {
@@ -75,6 +84,7 @@ const CustomersPage = () => {
   const [formData, setFormData] = useState(EMPTY_FORM)
   const [insuranceStructures, setInsuranceStructures] = useState([])
   const [employers, setEmployers] = useState([])
+  const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -109,6 +119,31 @@ const CustomersPage = () => {
     const timer = setTimeout(() => fetchCustomers(searchQuery), 300)
     return () => clearTimeout(timer)
   }, [searchQuery, fetchCustomers])
+
+  // Référentiels nécessaires à la fiche assurance du client.
+  useEffect(() => {
+    let mounted = true
+    const loadReferences = async () => {
+      try {
+        const [structures, employersRes, categoriesRes] = await Promise.all([
+          insuranceApi.listStructures(),
+          insuranceApi.listEmployers(),
+          catalogApi.listCategories(),
+        ])
+        if (!mounted) return
+        const asList = (data) => (
+          Array.isArray(data) ? data : data?.items || data?.categories || []
+        )
+        setInsuranceStructures(asList(structures.data))
+        setEmployers(asList(employersRes.data))
+        setCategories(asList(categoriesRes.data))
+      } catch (error) {
+        // Les référentiels sont facultatifs à l'ouverture de la page.
+      }
+    }
+    loadReferences()
+    return () => { mounted = false }
+  }, [])
 
   const loadDetail = async (customerId) => {
     setDetailLoading(true)
@@ -173,6 +208,7 @@ const CustomersPage = () => {
       policy_number: customer.policy_number || '',
       member_number: customer.member_number || '',
       coverage_rate: customer.coverage_rate || 0,
+      covered_category_ids: customer.covered_category_ids || [],
     })
     setIsDialogOpen(true)
   }
@@ -204,6 +240,10 @@ const CustomersPage = () => {
         policy_number: formData.is_insured ? (formData.policy_number.trim() || null) : null,
         member_number: formData.is_insured ? (formData.member_number.trim() || null) : null,
         coverage_rate: formData.is_insured ? (Number(formData.coverage_rate) || 0) : 0,
+        // Liste vide = aucune restriction de catégorie (tout est remboursé).
+        covered_category_ids: formData.is_insured
+          ? (formData.covered_category_ids || []).map(Number)
+          : [],
       }
 
       if (currentCustomer) {
@@ -344,9 +384,22 @@ const CustomersPage = () => {
                                   <ChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
                                 )}
                                 <div>
-                                  <p className="font-medium">{customer.name}</p>
+                                  <p className="font-medium">
+                                    {customer.name}
+                                    {customer.is_insured && (
+                                      <Badge variant="info" size="xs" className="ml-2">Assuré</Badge>
+                                    )}
+                                  </p>
                                   {customer.contact && (
                                     <p className="text-xs text-gray-500">Contact : {customer.contact}</p>
+                                  )}
+                                  {customer.is_insured && (
+                                    <p className="text-xs text-gray-500">
+                                      {Number(customer.coverage_rate || 0)}% ·{' '}
+                                      {(customer.covered_category_ids || []).length === 0
+                                        ? 'Toutes catégories'
+                                        : `${(customer.covered_category_ids || []).length} catégorie(s)`}
+                                    </p>
                                   )}
                                 </div>
                               </div>
@@ -513,8 +566,39 @@ const CustomersPage = () => {
                     {employers.map((em) => <option key={em.id} value={em.id}>{em.name}</option>)}
                   </select>
                   <Input placeholder="N° contrat" value={formData.policy_number} onChange={(e) => setFormData((f) => ({ ...f, policy_number: e.target.value }))} />
-                  <Input placeholder="N° adherent" value={formData.member_number} onChange={(e) => setFormData((f) => ({ ...f, member_number: e.target.value }))} />
-                  <Input type="number" placeholder="Taux %" value={formData.coverage_rate} onChange={(e) => setFormData((f) => ({ ...f, coverage_rate: e.target.value }))} />
+                  <Input placeholder="N° adhérent" value={formData.member_number} onChange={(e) => setFormData((f) => ({ ...f, member_number: e.target.value }))} />
+                  <Input type="number" min="0" max="100" placeholder="Taux de prise en charge %" value={formData.coverage_rate} onChange={(e) => setFormData((f) => ({ ...f, coverage_rate: e.target.value }))} />
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium">Catégories couvertes</p>
+                    <p className="text-xs text-gray-500">
+                      Aucune catégorie cochée = toutes les catégories sont remboursées.
+                      Seules les catégories cochées sont prises en charge à la vente.
+                    </p>
+                    <div className="grid max-h-40 grid-cols-1 gap-1 overflow-y-auto rounded border p-2 sm:grid-cols-2">
+                      {categories.map((category) => {
+                        const id = Number(category.id)
+                        const checked = (formData.covered_category_ids || []).map(Number).includes(id)
+                        return (
+                          <label key={id} className="flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => setFormData((prev) => ({
+                                ...prev,
+                                covered_category_ids: e.target.checked
+                                  ? [...(prev.covered_category_ids || []).map(Number), id]
+                                  : (prev.covered_category_ids || []).map(Number).filter((v) => v !== id),
+                              }))}
+                            />
+                            {category.name}
+                          </label>
+                        )
+                      })}
+                      {categories.length === 0 && (
+                        <span className="text-xs text-gray-500">Aucune catégorie disponible.</span>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
               <div className="space-y-2">

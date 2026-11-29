@@ -114,6 +114,15 @@ class Sale(Base):
         Numeric(12, 2), default=0, server_default="0.00", nullable=False,
         comment="Part restant à charge du client",
     )
+    # Snapshot figé au moment de la vente (une modification ultérieure de la
+    # fiche client ne doit jamais changer les ventes ni les factures passées).
+    insured_customer_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    insured_customer_name: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    insurer_snapshot: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    employer_snapshot: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    policy_number_snapshot: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    member_number_snapshot: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    covered_categories_snapshot: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     has_preorder: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False
     )

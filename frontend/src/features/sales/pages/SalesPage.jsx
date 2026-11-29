@@ -88,6 +88,7 @@ function SalesPage() {
     prescriber_registration: '',
     health_structure: '',
     patient_name: '',
+    patient_phone: '',
   })
   const [insuredClients, setInsuredClients] = useState([])
   const [selectedInsured, setSelectedInsured] = useState(null)
@@ -100,6 +101,9 @@ function SalesPage() {
   const [selectedPatientClient, setSelectedPatientClient] = useState(null)
   // Précommande
   const [allowPreorder, setAllowPreorder] = useState(false)
+  const [asPreorder, setAsPreorder] = useState(false)
+  const [quote, setQuote] = useState(null)
+  const [isQuoting, setIsQuoting] = useState(false)
   const [isCredit, setIsCredit] = useState(false)
   const [preorderName, setPreorderName] = useState('')
   const [preorderPhone, setPreorderPhone] = useState('')
@@ -455,47 +459,83 @@ function SalesPage() {
   const handleAddToCart = () => {
     if (!selectedProduct) return
 
-    if (!selectedBatch) {
+    if (!selectedBatch && !asPreorder) {
       addToast({
         type: 'warning',
         title: 'Aucun lot disponible',
-        message: 'Sélectionnez un lot avant d\'ajouter le produit',
+        message: 'Sélectionnez un lot ou cochez « Précommander »',
       })
       return
     }
 
-    const maxQuantity = getMaxQuantity(selectedProduct, selectedBatch)
-    if (quantity > maxQuantity) {
+    const maxQuantity = selectedBatch
+      ? getMaxQuantity(selectedProduct, selectedBatch, saleUnit)
+      : 0
+
+    if (asPreorder) {
+      // Deux lignes : disponible en stock immédiat + manquant à précommander.
+      if (quantity > maxQuantity && maxQuantity > 0) {
+        addItem(selectedProduct, selectedBatch, maxQuantity, saleUnit, false)
+        addItem(selectedProduct, null, quantity - maxQuantity, saleUnit, true)
+        addToast({
+          type: 'warning',
+          title: 'Précommande ajoutée',
+          message: `${maxQuantity} en stock · ${quantity - maxQuantity} à précommander`,
+        })
+      } else {
+        addItem(selectedProduct, null, quantity, saleUnit, true)
+        addToast({
+          type: 'info',
+          title: 'Précommande ajoutée',
+          message: `${selectedProduct.name} x${quantity} — sans décrémentation du stock`,
+        })
+      }
+    } else if (quantity > maxQuantity) {
+      if (canPreorder) {
+        const available = Math.max(0, maxQuantity)
+        if (available > 0) {
+          addItem(selectedProduct, selectedBatch, available, saleUnit, false)
+        }
+        addItem(selectedProduct, null, quantity - available, saleUnit, true)
+        addToast({
+          type: 'warning',
+          title: 'Précommande automatique',
+          message: `${available} en stock · ${quantity - available} à précommander`,
+        })
+      } else {
+        addToast({
+          type: 'warning',
+          title: 'Stock insuffisant',
+          message: saleUnit === 'bulk'
+            ? `Il reste ${maxQuantity} unité(s) de vrac disponible(s)`
+            : `Il reste ${maxQuantity} unité(s) dans ce lot`,
+        })
+        return
+      }
+    } else {
+      addItem(selectedProduct, selectedBatch, quantity, saleUnit, false)
       addToast({
-        type: 'warning',
-        title: 'Stock insuffisant',
-        message: saleUnit === 'bulk'
-          ? `Il reste ${maxQuantity} unité(s) de vrac disponible(s)`
-          : `Il reste ${maxQuantity} unité(s) dans ce lot`,
+        type: 'success',
+        title: 'Produit ajouté',
+        message: `${selectedProduct.name} x${quantity}${
+          saleUnit === 'bulk' ? ' (vrac)' : ''
+        }`,
       })
-      return
     }
-
-    addItem(selectedProduct, selectedBatch, quantity, saleUnit)
-    addToast({
-      type: 'success',
-      title: 'Produit ajouté',
-      message: `${selectedProduct.name} x${quantity}${
-        saleUnit === 'bulk' ? ' (vrac)' : ''
-      }`,
-    })
     closeProductModal()
     setQuantity(1)
     setSelectedBatch(null)
     setSelectedProduct(null)
     setSaleUnit('box')
+    setAsPreorder(false)
     setSearchQuery('')
   }
 
-  const handleUpdateQuantity = (productId, batchId, unit, delta) => {
+  const handleUpdateQuantity = (productId, batchId, unit, delta, isPreorder = false) => {
     const currentItem = cartItems.find(
       (item) =>
         item.product.id === productId &&
+        Boolean(item.isPreorder) === Boolean(isPreorder) &&
         item.batch?.id === batchId &&
         (item.saleUnit || 'box') === unit
     )
@@ -554,6 +594,61 @@ function SalesPage() {
 
   const grandTotal = Math.max(0, netTotal + taxAmount)
 
+  // Le devis serveur est la source de vérité pour la part assurance : taux
+  // du client assuré et catégories couvertes uniquement. Le calcul local
+  // ci-dessus reste utilisé pour la vente simple (aucun appel réseau).
+  useEffect(() => {
+    if (saleType !== 'assurance') {
+      setQuote(null)
+      return undefined
+    }
+    if (cartItems.length === 0) {
+      setQuote(null)
+      return undefined
+    }
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      setIsQuoting(true)
+      try {
+        const payload = {
+          customer_id: selectedInsured?.id || null,
+          insurance_structure_id: selectedInsured?.insurance_structure_id
+            ? Number(selectedInsured.insurance_structure_id)
+            : null,
+          is_insurance_sale: true,
+          insurance_rate: Number(selectedInsured?.coverage_rate || 0),
+          discount: discountAmount,
+          items: cartItems.map((item) => ({
+            product_id: item.product.id,
+            quantity: item.quantity,
+            unit_price: getItemUnitPrice(item),
+            sale_unit: item.saleUnit === 'bulk' ? 'bulk' : 'box',
+            is_preorder: Boolean(item.isPreorder),
+          })),
+        }
+        const response = await salesApi.quote(payload)
+        if (!cancelled) setQuote(response.data || null)
+      } catch (error) {
+        if (!cancelled) setQuote(null)
+      } finally {
+        if (!cancelled) setIsQuoting(false)
+      }
+    }, 250)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [saleType, selectedInsured, cartItems, discountAmount])
+
+  const insuranceGrandTotal = quote ? Number(quote.total || 0) : grandTotal
+  const insuranceAmount = quote ? Number(quote.insurance_amount || 0) : 0
+  const patientAmount = quote ? Number(quote.patient_amount || 0) : insuranceGrandTotal
+  const uncoveredLines = quote
+    ? (quote.lines || []).filter((line) => line.category_covered === false)
+    : []
+
+  const canPreorder = ['admin', 'manager'].includes(user?.role)
+
   const handleSendToCashier = async () => {
     if (saleType !== 'simple') {
       if (!prescriptionForm.prescriber_name.trim() || !prescriptionForm.prescriber_registration.trim() || !prescriptionForm.health_structure.trim() || !prescriptionForm.patient_name.trim()) {
@@ -590,6 +685,30 @@ function SalesPage() {
         message: 'Chaque produit en stock doit être associé à un lot',
       })
       return
+    }
+
+    const hasPreorder =
+      allowPreorder || cartItems.some((item) => item.isPreorder)
+    if (hasPreorder) {
+      if (!canPreorder) {
+        addToast({
+          type: 'error',
+          title: 'Précommande refusée',
+          message: 'La précommande est réservée au gestionnaire',
+        })
+        return
+      }
+      const effectiveCustomer = saleType === 'assurance' ? selectedInsured : selectedCustomer
+      const name = (preorderName || effectiveCustomer?.name || '').trim()
+      const phone = (preorderPhone || effectiveCustomer?.phone || '').trim()
+      if (!name || !phone) {
+        addToast({
+          type: 'error',
+          title: 'Coordonnées requises',
+          message: 'Le nom et le téléphone du client sont obligatoires pour une précommande',
+        })
+        return
+      }
     }
 
     // Le scan est envoyé séparément puis référencé sur l'ordonnance.
@@ -648,6 +767,7 @@ function SalesPage() {
             health_structure: prescriptionForm.health_structure.trim(),
             patient_name: prescriptionForm.patient_name.trim(),
             patient_client_id: selectedPatientClient?.id || null,
+            patient_phone: prescriptionForm.patient_phone?.trim() || null,
             scan_path: scanPath,
           }
         : null,
@@ -673,6 +793,21 @@ function SalesPage() {
           message: (payload.errors || []).join(' · ') || 'La vente n\'a pas pu être créée',
         })
         return
+      }
+
+      const warnings = [
+        ...(payload.warnings || []),
+        ...uncoveredLines.map(
+          (line) =>
+            `${line.product_name} : catégorie ${line.category_name || 'non couverte'} non prise en charge par l'assuré`
+        ),
+      ]
+      if (warnings.length > 0) {
+        addToast({
+          type: 'warning',
+          title: 'Points d\'attention',
+          message: warnings.join(' · '),
+        })
       }
 
       clearCart()
@@ -839,6 +974,14 @@ function SalesPage() {
                           Changer de patient
                         </button>
                       )}
+                    </div>
+                    <div className="space-y-1 md:col-span-2">
+                      <Label>Téléphone du patient (nouveau patient)</Label>
+                      <Input
+                        placeholder="Facultatif pour un patient déjà enregistré"
+                        value={prescriptionForm.patient_phone || ''}
+                        onChange={(e) => setPrescriptionForm((prev) => ({ ...prev, patient_phone: e.target.value }))}
+                      />
                     </div>
                   </div>
                   <div className="space-y-1">
@@ -1111,66 +1254,95 @@ function SalesPage() {
               <>
                 <Table>
                   <TableBody>
-                    {cartItems.map((item) => (
-                      <TableRow key={`${item.product.id}-${item.batch?.id}-${item.saleUnit || 'box'}`}>
-                        <TableCell>
-                          <div className="flex items-center gap-1.5">
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              onClick={() =>
-                                handleUpdateQuantity(item.product.id, item.batch?.id, item.saleUnit || 'box', -1)
-                              }
-                              className="h-6 w-6"
-                            >
-                              <Minus className="h-3 w-3" />
-                            </Button>
-                            <span className="min-w-[24px] text-center text-sm">{item.quantity}</span>
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              onClick={() =>
-                                handleUpdateQuantity(item.product.id, item.batch?.id, item.saleUnit || 'box', 1)
-                              }
-                              className="h-6 w-6"
-                            >
-                              <PlusIcon className="h-3 w-3" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex flex-col">
-                            <span className="text-sm font-medium">
-                              {item.product.name}
-                              {item.saleUnit === 'bulk' && (
-                                <Badge variant="primary" size="xs" className="ml-2">Vrac</Badge>
-                              )}
-                            </span>
-                            {item.batch && (
-                              <span className="text-xs text-gray-500">
-                                Lot: {item.batch.batch_number}
-                                {item.batch.location ? ` · ${item.batch.location}` : ''}
+                    {cartItems.map((item) => {
+                      const quoteLine = quote?.lines?.find(
+                        (line) =>
+                          line.product_id === item.product.id &&
+                          line.sale_unit === (item.saleUnit || 'box')
+                      )
+                      return (
+                        <TableRow
+                          key={`${item.product.id}-${item.batch?.id || 'preorder'}-${item.saleUnit || 'box'}-${item.isPreorder ? 'po' : 'stock'}`}
+                        >
+                          <TableCell>
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                onClick={() =>
+                                  handleUpdateQuantity(
+                                    item.product.id, item.batch?.id,
+                                    item.saleUnit || 'box', -1, Boolean(item.isPreorder)
+                                  )
+                                }
+                                className="h-6 w-6"
+                              >
+                                <Minus className="h-3 w-3" />
+                              </Button>
+                              <span className="min-w-[24px] text-center text-sm">{item.quantity}</span>
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                onClick={() =>
+                                  handleUpdateQuantity(
+                                    item.product.id, item.batch?.id,
+                                    item.saleUnit || 'box', 1, Boolean(item.isPreorder)
+                                  )
+                                }
+                                className="h-6 w-6"
+                              >
+                                <PlusIcon className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex flex-col">
+                              <span className="text-sm font-medium">
+                                {item.product.name}
+                                {item.saleUnit === 'bulk' && (
+                                  <Badge variant="primary" size="xs" className="ml-2">Vrac</Badge>
+                                )}
+                                {item.isPreorder && (
+                                  <Badge variant="warning" size="xs" className="ml-2">Précommandé</Badge>
+                                )}
                               </span>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right text-sm">
-                          {formatCurrency(getItemUnitPrice(item) * item.quantity)}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() =>
-                              removeItem(item.product.id, item.batch?.id, item.saleUnit || 'box')
-                            }
-                            className="h-6 w-6 text-danger-500 hover:text-danger-600"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                              {item.batch ? (
+                                <span className="text-xs text-gray-500">
+                                  Lot: {item.batch.batch_number}
+                                  {item.batch.location ? ` · ${item.batch.location}` : ''}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-gray-500">Stock à réserver à la réception</span>
+                              )}
+                              {saleType === 'assurance' && quoteLine && (
+                                <span className="text-xs text-primary-600">
+                                  Assureur {formatCurrency(quoteLine.insurance_amount)} · Client {formatCurrency(quoteLine.patient_amount)}
+                                  {quoteLine.category_covered === false ? ' · hors catégorie' : ''}
+                                </span>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right text-sm">
+                            {formatCurrency(getItemUnitPrice(item) * item.quantity)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              onClick={() =>
+                                removeItem(
+                                  item.product.id, item.batch?.id,
+                                  item.saleUnit || 'box', Boolean(item.isPreorder)
+                                )
+                              }
+                              className="h-6 w-6 text-danger-500 hover:text-danger-600"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
                   </TableBody>
                 </Table>
 
@@ -1223,18 +1395,72 @@ function SalesPage() {
                   <div className="flex items-center justify-between border-t pt-2 text-lg font-bold dark:border-white/10">
                     <span>Total</span>
                     <span className="text-primary-600 dark:text-primary-400">
-                      {formatCurrency(grandTotal)}
+                      {formatCurrency(insuranceGrandTotal)}
                     </span>
                   </div>
+
+                  {saleType === 'assurance' && (
+                    <div className="rounded-lg border border-black/[0.08] bg-black/[0.02] p-3 text-sm dark:border-white/10 dark:bg-white/[0.03]">
+                      {isQuoting && (
+                        <p className="mb-2 text-xs text-gray-500">Calcul assurance en cours…</p>
+                      )}
+                      <div className="flex items-center justify-between text-primary-700 dark:text-primary-300">
+                        <span>Part assureur ({quote?.coverage_rate ?? selectedInsured?.coverage_rate ?? 0}%)</span>
+                        <span className="font-semibold">{formatCurrency(insuranceAmount)}</span>
+                      </div>
+                      <div className="flex items-center justify-between font-semibold">
+                        <span>Reste à charge client</span>
+                        <span>{formatCurrency(patientAmount)}</span>
+                      </div>
+                      {uncoveredLines.length > 0 && (
+                        <p className="mt-2 text-xs text-amber-600">
+                          Non remboursé (catégorie non couverte) :{' '}
+                          {uncoveredLines.map((line) => line.product_name).join(', ')}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               </>
             )}
           </CardContent>
           <CardFooter className="flex flex-col gap-2">
+            {canPreorder && (
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={allowPreorder}
+                  onChange={(e) => setAllowPreorder(e.target.checked)}
+                />
+                Autoriser la précommande sur stock insuffisant (gestionnaire)
+              </label>
+            )}
+            {(allowPreorder || cartItems.some((item) => item.isPreorder)) && (
+              <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="preorder-name">Nom du client *</Label>
+                  <Input
+                    id="preorder-name"
+                    value={preorderName}
+                    onChange={(e) => setPreorderName(e.target.value)}
+                    placeholder="Nom pour le retrait"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="preorder-phone">Téléphone *</Label>
+                  <Input
+                    id="preorder-phone"
+                    value={preorderPhone}
+                    onChange={(e) => setPreorderPhone(e.target.value)}
+                    placeholder="Numéro à appeler"
+                  />
+                </div>
+              </div>
+            )}
             {['admin','manager'].includes(user?.role) && (
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={isCredit} onChange={(e) => setIsCredit(e.target.checked)} />
-                Vente a credit (gestionnaire)
+                Vente à crédit (gestionnaire)
               </label>
             )}
             <Button
@@ -1464,6 +1690,17 @@ function SalesPage() {
                 )}
               </div>
 
+              {canPreorder && (
+                <label className="flex items-center gap-2 rounded-lg border border-black/[0.08] p-3 text-sm dark:border-white/10">
+                  <input
+                    type="checkbox"
+                    checked={asPreorder}
+                    onChange={(e) => setAsPreorder(e.target.checked)}
+                  />
+                  Précommander ce produit (stock non décrémenté, client à rappeler)
+                </label>
+              )}
+
               <div className="flex items-center gap-4">
                 <div className="flex-1">
                   {selectedBatch && (
@@ -1510,7 +1747,7 @@ function SalesPage() {
           </Button>
           <Button
             onClick={handleAddToCart}
-            disabled={!selectedBatch || isLoadingBatches}
+            disabled={(!selectedBatch && !asPreorder) || isLoadingBatches}
           >
             <PlusIcon className="mr-2 h-4 w-4" />
             Ajouter au panier

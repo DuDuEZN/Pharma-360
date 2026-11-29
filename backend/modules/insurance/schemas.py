@@ -118,6 +118,8 @@ class InsuredCustomerResponse(BaseModel):
     policy_number: Optional[str] = None
     member_number: Optional[str] = None
     coverage_rate: Decimal = 0
+    covered_category_ids: list[int] = []
+    covered_category_names: list[str] = []
     is_active: bool = True
     created_at: datetime
     updated_at: datetime
@@ -135,6 +137,11 @@ class InsuranceSaleResponse(BaseModel):
     insurance_structure_id: Optional[int] = None
     structure_name: Optional[str] = None
     insurance_rate: float = 0
+    insured_customer_name: Optional[str] = None
+    insurer_snapshot: Optional[str] = None
+    employer_snapshot: Optional[str] = None
+    policy_number_snapshot: Optional[str] = None
+    member_number_snapshot: Optional[str] = None
     total: float = 0
     insurance_amount: float = 0
     patient_amount: float = 0

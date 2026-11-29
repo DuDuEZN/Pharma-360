@@ -37,6 +37,24 @@ def _base_query():
     )
 
 
+async def _notify(db: AsyncSession, title: str, message: str, link: str) -> None:
+    """Crée une notification persistante, sans doublon pour un même événement."""
+    exists = (
+        await db.execute(
+            select(Notification.id).where(
+                Notification.message == message,
+                Notification.link == link,
+            )
+        )
+    ).scalar_one_or_none()
+    if exists is None:
+        db.add(
+            Notification(
+                title=title, message=message, level="info", link=link
+            )
+        )
+
+
 def _to_response(row: Preorder) -> PreorderResponse:
     response = PreorderResponse.model_validate(row)
     response.product_name = row.product.name if row.product is not None else None
@@ -215,15 +233,15 @@ class PreorderService:
             preorder.status = "DISPONIBLE"
             preorder.available_at = datetime.utcnow()
             reserved += 1
-            db.add(Notification(
-                title="Produit reçu — client à rappeler",
-                message=(
+            await _notify(
+                db,
+                "Produit reçu — client à rappeler",
+                (
                     f"Appeler {preorder.customer_name} au {preorder.customer_phone} : "
                     f"sa commande {preorder.pickup_code} est arrivée."
                 ),
-                level="info",
-                link="/sales/preorders",
-            ))
+                f"/preorders/{preorder.id}",
+            )
             await db.flush()
         return reserved
 
@@ -258,15 +276,15 @@ class PreorderService:
         row.reserved_batch_id = batch.id
         row.status = "DISPONIBLE"
         row.available_at = datetime.utcnow()
-        db.add(Notification(
-            title="Produit reçu — client à rappeler",
-            message=(
+        await _notify(
+            db,
+            "Produit reçu — client à rappeler",
+            (
                 f"Appeler {row.customer_name} au {row.customer_phone} : "
                 f"sa commande {row.pickup_code} est arrivée."
             ),
-            level="info",
-            link="/sales/preorders",
-        ))
+            f"/preorders/{row.id}",
+        )
         await db.flush()
         return await PreorderService.get(db, preorder_id)
 

@@ -290,6 +290,13 @@ async def startup_event():
                         ("insurance_amount", "NUMERIC(12, 2) NOT NULL DEFAULT 0"),
                         ("patient_amount", "NUMERIC(12, 2) NOT NULL DEFAULT 0"),
                         ("has_preorder", "BOOLEAN NOT NULL DEFAULT FALSE"),
+                        ("insured_customer_id", "INTEGER"),
+                        ("insured_customer_name", "VARCHAR(150)"),
+                        ("insurer_snapshot", "VARCHAR(150)"),
+                        ("employer_snapshot", "VARCHAR(150)"),
+                        ("policy_number_snapshot", "VARCHAR(80)"),
+                        ("member_number_snapshot", "VARCHAR(80)"),
+                        ("covered_categories_snapshot", "TEXT"),
                     ):
                         await conn.execute(text(
                             f"ALTER TABLE sales ADD COLUMN IF NOT EXISTS "
@@ -354,6 +361,24 @@ async def startup_event():
                 "CREATE INDEX IF NOT EXISTS ix_patients_client ON patients(client_id)",
             ):
                 await conn.execute(text(index_sql))
+
+            # Catégories couvertes par chaque client assuré (relation N-N).
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS customer_insurance_categories (
+                    customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+                    category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+                    PRIMARY KEY (customer_id, category_id)
+                )
+            """))
+            # Patient identifié et traces de correction sur l'ordonnance.
+            for column, ddl in (
+                ("patient_id", "INTEGER REFERENCES patients(id) ON DELETE SET NULL"),
+                ("corrected_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
+                ("correction_count", "INTEGER NOT NULL DEFAULT 0"),
+            ):
+                await conn.execute(text(
+                    f"ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS {column} {ddl}"
+                ))
 
 
             await conn.execute(text("""

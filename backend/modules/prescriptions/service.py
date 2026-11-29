@@ -196,15 +196,32 @@ class PrescriptionService:
 
     @staticmethod
     async def update(
-        db: AsyncSession, prescription_id: int, data: PrescriptionUpdate
+        db: AsyncSession,
+        prescription_id: int,
+        data: PrescriptionUpdate,
+        user_id: Optional[int] = None,
     ) -> Optional[PrescriptionResponse]:
+        """Correction tracée : motif obligatoire, jamais de suppression."""
         row = await db.get(Prescription, prescription_id)
         if row is None:
             return None
-        for field, value in data.model_dump(exclude_unset=True).items():
+        payload = data.model_dump(exclude_unset=True)
+        reason = (payload.pop("correction_reason", None) or "").strip()
+        if not reason:
+            raise ValueError("Le motif de correction est obligatoire")
+        changes = []
+        for field, value in payload.items():
             if isinstance(value, str):
                 value = value.strip()
-            setattr(row, field, value)
+            if getattr(row, field, None) != value:
+                changes.append(f"{field}: {getattr(row, field, None) or '-'} → {value or '-'}")
+                setattr(row, field, value)
+        trace = "[Correction] " + reason
+        if changes:
+            trace += " | " + "; ".join(changes)
+        row.notes = ((row.notes or "") + "\n" + trace).strip()
+        row.correction_count = int(row.correction_count or 0) + 1
+        row.corrected_by = user_id
         await db.flush()
         return await PrescriptionService.get(db, prescription_id)
 

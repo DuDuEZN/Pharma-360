@@ -13,10 +13,12 @@ from sqlalchemy.orm import selectinload
 
 from ...models.batch import Batch
 from ...models.cash_session import CashSession
+from ...models.category import Category
 from ...models.customer import Customer
 from ...models.insurance import InsuranceClient, InsuranceStructure
 from ...models.movement import Movement
 from ...models.preorder import Preorder
+from ...models.patient import Employer, Patient
 from ...models.prescription import Prescription
 from ...models.product import Product
 from ...models.sale import Sale
@@ -26,7 +28,10 @@ from . import rules
 from .schemas import (
     PreorderInfo,
     QueueItem,
+    QuoteLine,
+    QuoteResponse,
     SaleCreate,
+    SaleQuoteRequest,
     SaleDetailResponse,
     SaleListResponse,
     SalePaymentResponse,
@@ -88,13 +93,24 @@ class SaleService:
         # Validate items and select FEFO batches
         validated_items = []
         errors = []
-        if getattr(sale_data, "is_credit", False):
-            role = getattr(current_user, "role", None)
-            if role not in ("manager", "admin"):
-                return SaleValidationResponse(
-                    success=False,
-                    errors=["La vente a credit est reservee au gestionnaire"],
-                )
+        role = getattr(current_user, "role", None)
+        if getattr(sale_data, "is_credit", False) and role not in ("manager", "admin"):
+            return SaleValidationResponse(
+                success=False,
+                errors=["La vente a credit est reservee au gestionnaire"],
+            )
+        # Une précommande engage le stock futur : réservé au gestionnaire.
+        wants_preorder = bool(sale_data.allow_preorder) or any(
+            bool(getattr(item, "is_preorder", False)) for item in sale_data.items
+        )
+        if wants_preorder and role not in ("manager", "admin"):
+            return SaleValidationResponse(
+                success=False,
+                errors=[
+                    "La précommande sur stock insuffisant est réservée au gestionnaire"
+                ],
+            )
+        warnings: list[str] = []
         # Quantités de vrac déjà demandées par les autres lignes du panier,
         # pour ne pas survendre un même lot sur plusieurs lignes.
         bulk_requests: dict[int, int] = {}
@@ -125,7 +141,13 @@ class SaleService:
         # L'assuré est un client avec la case « Assuré » cochée : la vente
         # sélectionne ce client, jamais une entité séparée.
         if insurance_mode and sale_data.customer_id:
-            insured_customer = await db.get(Customer, sale_data.customer_id)
+            insured_customer = (
+                await db.execute(
+                    select(Customer)
+                    .options(selectinload(Customer.covered_categories))
+                    .where(Customer.id == sale_data.customer_id)
+                )
+            ).scalar_one_or_none()
             if insured_customer is None or not insured_customer.is_insured:
                 errors.append("Le client sélectionné n'est pas un client assuré")
             else:
@@ -184,7 +206,11 @@ class SaleService:
                 )
             if not rate_explicit:
                 coverage_rate = rules.normalize_rate(insurance_client.coverage_rate)
-        elif insurance_structure is not None and not rate_explicit:
+        elif (
+            insurance_structure is not None
+            and not rate_explicit
+            and insured_customer is None
+        ):
             coverage_rate = rules.normalize_rate(insurance_structure.default_rate)
 
         if insurance_mode and insurance_structure is None:
@@ -192,6 +218,43 @@ class SaleService:
                 "Structure d'assurance requise pour une vente en mode assurance"
             )
         coverage_rate = rules.normalize_rate(coverage_rate)
+        # Le taux de la vente est toujours celui de l'assuré sélectionné :
+        # ni le taux par défaut de la structure, ni un taux saisi à la caisse
+        # ne peuvent le remplacer.
+        if insured_customer is not None:
+            coverage_rate = rules.normalize_rate(
+                insured_customer.coverage_rate or 0
+            )
+
+        # Données d'assurance figées sur la vente. Une modification future de
+        # la fiche client ne doit pas toucher aux ventes/factures passées.
+        insured_snapshot = {
+            "insured_customer_id": insured_customer.id if insured_customer else None,
+            "insured_customer_name": insured_customer.name if insured_customer else None,
+            "insurer_snapshot": insurance_structure.name if insurance_structure else None,
+            "employer_snapshot": None,
+            "policy_number_snapshot": (
+                insured_customer.policy_number if insured_customer else None
+            ),
+            "member_number_snapshot": (
+                insured_customer.member_number if insured_customer else None
+            ),
+            "covered_categories_snapshot": None,
+        }
+        covered_category_ids: Optional[set[int]] = None
+        if insured_customer is not None:
+            category_ids = list(insured_customer.covered_category_ids or [])
+            insured_snapshot["covered_categories_snapshot"] = ",".join(
+                str(value) for value in category_ids
+            )
+            # Liste vide = aucune restriction explicitly définie sur la fiche
+            # client : toutes les catégories sont remboursées.
+            covered_category_ids = set(category_ids) if category_ids else None
+            if insured_customer.employer_id:
+                employer = await db.get(Employer, insured_customer.employer_id)
+                insured_snapshot["employer_snapshot"] = (
+                    employer.name if employer is not None else None
+                )
 
         # Coordonnées de retrait pour les précommandes : client enregistré ou
         # saisie directe au comptoir.
@@ -237,6 +300,10 @@ class SaleService:
                     }
                 )
                 has_preorder = True
+                warnings.append(
+                    f"{product.name} : précommande enregistrée — le stock "
+                    "physique n'est pas décrémenté"
+                )
                 continue
 
             if sale_unit == "bulk":
@@ -311,6 +378,10 @@ class SaleService:
                         }
                     )
                     has_preorder = True
+                    warnings.append(
+                        f"{product.name} : stock insuffisant — le produit est "
+                        "automatiquement passé en précommande"
+                    )
                     continue
                 errors.append(
                     f"Produit {product.name}: pas de lot disponible "
@@ -379,7 +450,11 @@ class SaleService:
         # If there are errors, return them
         if errors:
             return SaleValidationResponse(
-                success=False, sale_id=None, sale_number=None, errors=errors
+                success=False,
+                sale_id=None,
+                sale_number=None,
+                errors=errors,
+                warnings=warnings,
             )
 
         # If no valid items, return error
@@ -389,6 +464,7 @@ class SaleService:
                 sale_id=None,
                 sale_number=None,
                 errors=["Aucun article valide dans la vente"],
+                warnings=warnings,
             )
 
         # Generate a unique sale number. Deux ventes peuvent être créées dans
@@ -423,6 +499,7 @@ class SaleService:
             is_insurance_sale=insurance_mode,
             insurance_rate=coverage_rate if insurance_mode else 0,
             has_preorder=has_preorder,
+            **insured_snapshot,
         )
 
         db.add(new_sale)
@@ -436,12 +513,55 @@ class SaleService:
             rx_type = rx.prescription_type or (
                 "ASSURANCE" if insurance_mode else "SIMPLE"
             )
+            # Le patient est une entité distincte : il n'est créé que depuis
+            # une vente avec ordonnance, jamais à la création d'un client.
+            patient_record = None
+            if rx.patient_id:
+                patient_record = await db.get(Patient, rx.patient_id)
+            if patient_record is None:
+                patient_query = select(Patient).where(
+                    Patient.name == rx.patient_name.strip()
+                )
+                if rx.patient_client_id:
+                    patient_query = patient_query.where(
+                        Patient.client_id == rx.patient_client_id
+                    )
+                elif insurance_mode and insured_customer is not None:
+                    patient_query = patient_query.where(
+                        Patient.insured_client_id == insured_customer.id
+                    )
+                patient_record = (
+                    await db.execute(patient_query.limit(1))
+                ).scalar_one_or_none()
+            if patient_record is None:
+                patient_record = Patient(
+                    name=rx.patient_name.strip(),
+                    client_id=rx.patient_client_id,
+                    insured_client_id=(
+                        insured_customer.id
+                        if insurance_mode and insured_customer is not None
+                        else None
+                    ),
+                    relation_type=(
+                        "AYANT_DROIT"
+                        if insurance_mode
+                        and insured_customer is not None
+                        and rx.patient_client_id != insured_customer.id
+                        else None
+                    ),
+                    phone=(rx.patient_phone or "").strip() or None,
+                    notes="Créé depuis la vente " + new_sale.sale_number,
+                )
+                db.add(patient_record)
+                await db.flush()
+
             prescription_record = Prescription(
                 prescription_number=await _generate_prescription_number(db),
                 sale_id=new_sale.id,
                 customer_id=rx.patient_client_id or sale_data.customer_id,
                 prescription_type=rx_type,
                 patient_name=rx.patient_name.strip(),
+                patient_id=patient_record.id,
                 prescriber_name=rx.prescriber_name.strip(),
                 prescriber_registration=rx.prescriber_registration.strip(),
                 health_structure=rx.health_structure.strip(),
@@ -529,6 +649,8 @@ class SaleService:
                     is_reimbursable=is_reimbursable,
                     insurance_mode=insurance_mode,
                     coverage_rate=coverage_rate,
+                    category_id=product.category_id,
+                    covered_category_ids=covered_category_ids,
                 )
                 total_subtotal += float(pricing.subtotal)
                 total_tax += float(pricing.tax_amount)
@@ -606,6 +728,8 @@ class SaleService:
                 is_reimbursable=is_reimbursable,
                 insurance_mode=insurance_mode,
                 coverage_rate=coverage_rate,
+                category_id=product.category_id,
+                covered_category_ids=covered_category_ids,
             )
             total_subtotal += float(pricing.subtotal)
             total_tax += float(pricing.tax_amount)
@@ -704,6 +828,7 @@ class SaleService:
             sale_id=new_sale.id,
             sale_number=new_sale.sale_number,
             errors=[],
+            warnings=warnings,
             bulk_labels=list(bulk_labels.values()),
             reconditioned_boxes=reconditioned_boxes,
             insurance_amount=totals.insurance_amount,
@@ -724,6 +849,146 @@ class SaleService:
                 )
                 for preorder, product in preorders_created
             ],
+        )
+
+    @staticmethod
+    async def quote_sale(
+        data: SaleQuoteRequest, db: AsyncSession
+    ) -> QuoteResponse:
+        """Calcule un panier sans créer de vente.
+
+        Mêmes règles que :meth:`create_sale` : taux de l'assuré, catégories
+        couvertes, TVA par ligne et proratisation de la remise.
+        """
+        insurance_mode = rules.insurance_mode_enabled(
+            structure_id=data.insurance_structure_id,
+            client_id=data.insurance_client_id,
+            explicit=bool(data.is_insurance_sale),
+        )
+        coverage_rate = rules.normalize_rate(data.insurance_rate or 0)
+        structure = None
+        insured_customer = None
+        insurance_client = None
+        covered_category_ids: Optional[set[int]] = None
+        structure_id = data.insurance_structure_id
+
+        if insurance_mode and data.customer_id:
+            insured_customer = (
+                await db.execute(
+                    select(Customer)
+                    .options(selectinload(Customer.covered_categories))
+                    .where(Customer.id == data.customer_id)
+                )
+            ).scalar_one_or_none()
+            if (
+                insured_customer is not None
+                and insured_customer.is_insured
+            ):
+                structure_id = structure_id or insured_customer.insurance_structure_id
+                coverage_rate = rules.normalize_rate(
+                    insured_customer.coverage_rate or 0
+                )
+                category_ids = list(insured_customer.covered_category_ids or [])
+                covered_category_ids = set(category_ids) if category_ids else None
+            else:
+                insured_customer = None
+
+        if structure_id:
+            structure = await db.get(InsuranceStructure, structure_id)
+
+        if data.insurance_client_id:
+            insurance_client = await db.get(
+                InsuranceClient, data.insurance_client_id
+            )
+            if insurance_client is not None:
+                if structure is None:
+                    structure = await db.get(
+                        InsuranceStructure, insurance_client.structure_id
+                    )
+                if data.insurance_rate is None:
+                    coverage_rate = rules.normalize_rate(
+                        insurance_client.coverage_rate
+                    )
+
+        if not insurance_mode:
+            coverage_rate = rules.normalize_rate(0)
+        elif insured_customer is not None:
+            # Verrou final : le devis utilise toujours le taux du client assuré.
+            coverage_rate = rules.normalize_rate(
+                insured_customer.coverage_rate or 0
+            )
+
+        lines: list[QuoteLine] = []
+        pricings = []
+        category_names: dict[int, Optional[str]] = {}
+        for item in data.items:
+            product = await catalog.get_product_by_id(item.product_id, db)
+            if product is None:
+                continue
+            sale_unit = "bulk" if (item.sale_unit or "box") == "bulk" else "box"
+            unit_price = (
+                float(product.bulk_unit_price)
+                if sale_unit == "bulk"
+                else float(item.unit_price)
+            )
+            category_name = None
+            if product.category_id:
+                if product.category_id not in category_names:
+                    category = await db.get(Category, product.category_id)
+                    category_names[product.category_id] = (
+                        category.name if category is not None else None
+                    )
+                category_name = category_names[product.category_id]
+
+            pricing = rules.price_line(
+                unit_price=unit_price,
+                quantity=item.quantity,
+                tax_rate=float(product.tax_rate or 0),
+                apply_tax=bool(product.apply_tax),
+                is_reimbursable=bool(product.is_reimbursable),
+                insurance_mode=insurance_mode,
+                coverage_rate=coverage_rate,
+                category_id=product.category_id,
+                covered_category_ids=covered_category_ids,
+            )
+            pricings.append(pricing)
+            lines.append(
+                QuoteLine(
+                    product_id=product.id,
+                    product_name=product.name,
+                    category_id=product.category_id,
+                    category_name=category_name,
+                    quantity=item.quantity,
+                    sale_unit=sale_unit,
+                    unit_price=pricing.subtotal / max(int(item.quantity or 1), 1),
+                    subtotal=pricing.subtotal,
+                    tax_rate=pricing.tax_rate,
+                    tax_amount=pricing.tax_amount,
+                    total=pricing.total,
+                    insurance_rate=pricing.insurance_rate,
+                    insurance_amount=pricing.insurance_amount,
+                    patient_amount=pricing.patient_amount,
+                    is_reimbursable=pricing.is_reimbursable,
+                    category_covered=pricing.category_covered,
+                    is_preorder=bool(getattr(item, "is_preorder", False)),
+                )
+            )
+
+        totals = rules.aggregate_sale(pricings, discount=data.discount or 0)
+        return QuoteResponse(
+            insurance_mode=insurance_mode,
+            insured_customer_id=insured_customer.id if insured_customer else None,
+            insured_customer_name=insured_customer.name if insured_customer else None,
+            insurer_name=structure.name if structure is not None else None,
+            coverage_rate=coverage_rate if insurance_mode else rules.ZERO,
+            covered_category_ids=sorted(covered_category_ids or []),
+            lines=lines,
+            subtotal=totals.subtotal,
+            discount=totals.discount,
+            tax_amount=totals.tax_amount,
+            total=totals.total,
+            insurance_amount=totals.insurance_amount,
+            patient_amount=totals.patient_amount,
         )
 
     @staticmethod
@@ -846,6 +1111,13 @@ class SaleService:
                 insurance_amount=sale.insurance_amount,
                 patient_amount=sale.patient_amount,
                 has_preorder=sale.has_preorder,
+                insured_customer_id=sale.insured_customer_id,
+                insured_customer_name=sale.insured_customer_name,
+                insurer_snapshot=sale.insurer_snapshot,
+                employer_snapshot=sale.employer_snapshot,
+                policy_number_snapshot=sale.policy_number_snapshot,
+                member_number_snapshot=sale.member_number_snapshot,
+                covered_categories_snapshot=sale.covered_categories_snapshot,
                 customer_name=sale.customer.name if sale.customer else None,
                 user_name=sale.user.username if sale.user else "",
                 is_pending=sale.is_pending,
@@ -1016,12 +1288,12 @@ class SaleService:
             await db.execute(
                 select(Preorder).where(
                     Preorder.sale_id == sale.id,
-                    Preorder.status.in_(("EN_ATTENTE", "DISPONIBLE")),
+                    Preorder.status.in_(("EN_ATTENTE", "DISPONIBLE", "APPELE")),
                 )
             )
         ).scalars().all()
         for preorder in linked_preorders:
-            if preorder.status == "DISPONIBLE" and preorder.reserved_batch_id:
+            if preorder.status in ("DISPONIBLE", "APPELE") and preorder.reserved_batch_id:
                 reserved_batch = await db.get(Batch, preorder.reserved_batch_id)
                 if reserved_batch is not None:
                     reserved_batch.reserved_quantity = max(

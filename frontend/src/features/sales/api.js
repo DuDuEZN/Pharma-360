@@ -35,6 +35,14 @@ export const salesApi = {
     return api.get(`${BASE}/${id}`)
   },
 
+  /**
+   * Devis serveur : calcule les parts assureur/client sans créer de vente.
+   * Le taux et les catégories couvertes sont toujours ceux du client assuré.
+   */
+  quote(payload) {
+    return api.post(`${BASE}/quote`, payload)
+  },
+
   /** Création d'une vente (sélection FEFO côté backend). */
   createSale(payload) {
     return api.post(`${BASE}/`, payload)
