@@ -78,6 +78,16 @@ function SalesPage() {
   const [customerResults, setCustomerResults] = useState([])
   const [isSearchingCustomers, setIsSearchingCustomers] = useState(false)
   const [selectedCustomer, setSelectedCustomer] = useState(null)
+  // Type de vente
+  const [saleType, setSaleType] = useState('simple') // simple | ordonnance | assurance
+  const [prescriptionForm, setPrescriptionForm] = useState({
+    prescriber_name: '',
+    prescriber_registration: '',
+    health_structure: '',
+    patient_name: '',
+  })
+  const [insuredClients, setInsuredClients] = useState([])
+  const [selectedInsured, setSelectedInsured] = useState(null)
   // Ordonnance / assurance / précommande
   const [prescription, setPrescription] = useState(null)
   const [insuranceStructureId, setInsuranceStructureId] = useState('')
@@ -112,7 +122,18 @@ function SalesPage() {
     onClose: closeCustomerModal,
   } = useDisclosure()
 
-  // --- Recherche produits -------------------------------------------------
+  // --- Chargement des clients assurés (pour la vente sous assurance) ---
+  useEffect(() => {
+    const loadInsured = async () => {
+      try {
+        const res = await api.get('/insurance/clients')
+        setInsuredClients(res.data || [])
+      } catch (e) {
+        setInsuredClients([])
+      }
+    }
+    loadInsured()
+  }, [])
   const fetchProducts = useCallback(async (query = '') => {
     const trimmed = query.trim()
     if (!trimmed) {
@@ -445,6 +466,16 @@ function SalesPage() {
   const grandTotal = Math.max(0, netTotal + taxAmount)
 
   const handleSendToCashier = async () => {
+    if (saleType !== 'simple') {
+      if (!prescriptionForm.prescriber_name.trim() || !prescriptionForm.prescriber_registration.trim() || !prescriptionForm.health_structure.trim()) {
+        addToast({ type: 'error', title: 'Ordonnance incomplète', message: 'Prescripteur, numéro d\'enregistrement et structure sanitaire sont obligatoires.' })
+        return
+      }
+    }
+    if (saleType === 'assurance' && !selectedInsured) {
+      addToast({ type: 'error', title: 'Client assuré requis', message: 'Sélectionnez un client assuré pour une vente sous assurance.' })
+      return
+    }
     if (cartItems.length === 0) {
       addToast({
         type: 'warning',
@@ -483,15 +514,23 @@ function SalesPage() {
       notes: selectedCustomer
         ? `Client : ${selectedCustomer.name}${selectedCustomer.phone ? ` (${selectedCustomer.phone})` : ''}`
         : 'Client anonyme',
-      insurance_structure_id: insuranceStructureId ? Number(insuranceStructureId) : null,
-      insurance_client_id: insuranceClientId ? Number(insuranceClientId) : null,
-      is_insurance_sale: Boolean(insuranceStructureId || insuranceClientId),
-      insurance_rate: insuranceRate ? Number(insuranceRate) : 0,
+      insurance_structure_id: (saleType === 'assurance' && selectedInsured) ? Number(selectedInsured.insurance_structure_id) : (insuranceStructureId ? Number(insuranceStructureId) : null),
+      insurance_client_id: (saleType === 'assurance' && selectedInsured) ? Number(selectedInsured.id) : (insuranceClientId ? Number(insuranceClientId) : null),
+      is_insurance_sale: saleType === 'assurance',
+      insurance_rate: (saleType === 'assurance' && selectedInsured) ? Number(selectedInsured.coverage_rate || 0) : (insuranceRate ? Number(insuranceRate) : 0),
       allow_preorder: allowPreorder,
       is_credit: isCredit,
       preorder_customer_name: preorderName || selectedCustomer?.name || '',
       preorder_customer_phone: preorderPhone || selectedCustomer?.phone || '',
-      prescription: prescription,
+      prescription: saleType !== 'simple'
+        ? {
+            prescription_type: saleType === 'assurance' ? 'ASSURANCE' : 'SIMPLE',
+            prescriber_name: prescriptionForm.prescriber_name,
+            prescriber_registration: prescriptionForm.prescriber_registration,
+            health_structure: prescriptionForm.health_structure,
+            patient_name: prescriptionForm.patient_name || selectedCustomer?.name || 'Patient',
+          }
+        : null,
       items: cartItems.map((item) => ({
         product_id: item.product.id,
         batch_id: item.isPreorder ? null : item.batch?.id,
@@ -578,6 +617,81 @@ function SalesPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Colonne gauche : client + ajout produit */}
         <div className="space-y-6 lg:col-span-2">
+          {/* Type de vente */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Receipt className="h-5 w-5 text-primary-600" />
+                Type de vente
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <select
+                className="h-10 w-full rounded-xl border border-black/10 bg-white/70 px-3 text-sm dark:border-white/15 dark:bg-white/5 dark:text-white"
+                value={saleType}
+                onChange={(e) => setSaleType(e.target.value)}
+              >
+                <option value="simple">Vente simple</option>
+                <option value="ordonnance">Vente sous ordonnance</option>
+                <option value="assurance">Vente sous assurance</option>
+              </select>
+              {saleType !== 'simple' && (
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                  <Input
+                    placeholder="Prescripteur (nom)"
+                    value={prescriptionForm.prescriber_name}
+                    onChange={(e) => setPrescriptionForm({ ...prescriptionForm, prescriber_name: e.target.value })}
+                  />
+                  <Input
+                    placeholder="N° enregistrement"
+                    value={prescriptionForm.prescriber_registration}
+                    onChange={(e) => setPrescriptionForm({ ...prescriptionForm, prescriber_registration: e.target.value })}
+                  />
+                  <Input
+                    placeholder="Structure sanitaire"
+                    value={prescriptionForm.health_structure}
+                    onChange={(e) => setPrescriptionForm({ ...prescriptionForm, health_structure: e.target.value })}
+                  />
+                  <Input
+                    placeholder="Patient"
+                    value={prescriptionForm.patient_name}
+                    onChange={(e) => setPrescriptionForm({ ...prescriptionForm, patient_name: e.target.value })}
+                  />
+                </div>
+              )}
+              {saleType === 'assurance' && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Client assuré</label>
+                  <select
+                    className="h-10 w-full rounded-xl border border-black/10 bg-white/70 px-3 text-sm dark:border-white/15 dark:bg-white/5 dark:text-white"
+                    value={selectedInsured?.id || ''}
+                    onChange={(e) => {
+                      const found = insuredClients.find((c) => String(c.id) === e.target.value)
+                      setSelectedInsured(found || null)
+                      if (found) {
+                        setInsuranceStructureId(String(found.insurance_structure_id || ''))
+                        setInsuranceClientId(String(found.id))
+                        setInsuranceRate(String(found.coverage_rate || ''))
+                      }
+                    }}
+                  >
+                    <option value="">Sélectionner un client assuré…</option>
+                    {insuredClients.map((client) => (
+                      <option key={client.id} value={client.id}>
+                        {client.name} — {client.structure_name || 'assureur'} ({client.coverage_rate}%)
+                      </option>
+                    ))}
+                  </select>
+                  {selectedInsured && (
+                    <div className="rounded-xl border border-black/[0.08] p-3 text-xs text-secondary-500">
+                      Assureur : {selectedInsured.structure_name || '-'} · Employeur : {selectedInsured.employer_name || '-'} · Police : {selectedInsured.policy_number || '-'} · Adhérent : {selectedInsured.member_number || '-'} · Taux : {selectedInsured.coverage_rate}%
+                    </div>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Cadre Client */}
           <Card>
             <CardHeader>
