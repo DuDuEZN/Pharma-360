@@ -388,10 +388,11 @@ function CashierPage() {
       return
     }
     
-    const paidAmount = parseFloat(amountPaid) || 0
+    const isCreditSale = Boolean(selectedSale?.is_credit) || selectedSale?.payment_method === 'credit'
+    const paidAmount = isCreditSale ? getSaleTotal(selectedSale) : (parseFloat(amountPaid) || 0)
     const totalAmount = getSaleTotal(selectedSale)
     
-    if (paidAmount < totalAmount) {
+    if (!isCreditSale && paidAmount < totalAmount) {
       addToast({
         type: 'error',
         title: 'Montant insuffisant',
@@ -405,7 +406,7 @@ function CashierPage() {
     try {
       // L'API n'accepte que le mode de paiement et une référence.
       const response = await salesApi.paySale(selectedSale.id, {
-        payment_method: paymentMethod,
+        payment_method: isCreditSale ? 'credit' : paymentMethod,
         payment_reference: null
       })
       const payload = response.data || {}
@@ -432,6 +433,7 @@ function CashierPage() {
         tax_amount: Number(selectedSale.tax_amount ?? 0),
         discount_amount: Number(selectedSale.discount ?? 0),
         total_amount: totalAmount,
+        customer_name: selectedSale.customer_name || selectedSale.customer?.name || 'Anonyme',
         items: selectedSale.items || []
       }
 
@@ -1355,6 +1357,10 @@ function CashierPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-sm">Caissier:</span>
                   <span className="text-sm">{receipt.cashier || user?.username}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm">Client:</span>
+                  <span className="text-sm">{receipt.customer_name || 'Anonyme'}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-sm">Mode de paiement:</span>
