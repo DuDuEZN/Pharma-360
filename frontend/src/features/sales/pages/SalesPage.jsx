@@ -1473,7 +1473,7 @@ function SalesPage() {
                         <span className="font-semibold">{formatCurrency(insuranceAmount)}</span>
                       </div>
                       <div className="flex items-center justify-between font-semibold">
-                        <span>Reste à charge client</span>
+                        <span>À encaisser en caisse</span>
                         <span>{formatCurrency(patientAmount)}</span>
                       </div>
                       {uncoveredLines.length > 0 && (

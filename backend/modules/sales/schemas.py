@@ -7,7 +7,9 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal, Optional, List
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
+
+from .rules import amount_due as compute_amount_due
 
 
 class InsuranceClientInline(BaseModel):
@@ -190,6 +192,12 @@ class SaleResponse(SaleBase):
 
     model_config = ConfigDict(from_attributes=True, json_encoders={Decimal: float})
 
+    @computed_field
+    @property
+    def amount_due(self) -> Decimal:
+        """Montant à encaisser en caisse (part client pour une vente assurée)."""
+        return compute_amount_due(self.is_insurance_sale, self.total, self.patient_amount)
+
 
 # Sale Detail Response Schema
 class SaleDetailResponse(SaleResponse):
@@ -350,7 +358,7 @@ class QueueItem(BaseModel):
     sale_id: int = Field(..., description="Sale ID")
     sale_number: str = Field(..., description="Sale number")
     customer_name: Optional[str] = Field(None, description="Customer name")
-    total: Decimal = Field(..., description="Total amount")
+    total: Decimal = Field(..., description="Montant à encaisser en caisse")
     item_count: int = Field(..., description="Number of items")
     timestamp: datetime = Field(..., description="Timestamp")
 

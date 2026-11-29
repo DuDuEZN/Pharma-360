@@ -19,6 +19,7 @@ import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
 } from '@/components/ui/select.jsx'
 import preordersApi from '../preordersApi'
+import { SaleDetailsModal } from '@/features/sales'
 import { formatCurrency, formatDate } from '@/lib/utils'
 
 const PAGE_SIZE = 50
@@ -51,6 +52,7 @@ export default function PreordersPage() {
   const [pickupCode, setPickupCode] = useState('')
   const [found, setFound] = useState(null)
   const [detail, setDetail] = useState(null)
+  const [saleDetailId, setSaleDetailId] = useState(null)
   const [cancelTarget, setCancelTarget] = useState(null)
   const [cancelReason, setCancelReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -182,46 +184,59 @@ export default function PreordersPage() {
         <Button
           size={'sm'} variant="outline"
           disabled={busy}
-          onClick={() => runAction(
-            () => preordersApi.markAvailable(preorder.id),
-            'Produit réservé — appelez le client',
-            preorder.id,
-          )}
+          onClick={(event) => {
+            event.stopPropagation()
+            runAction(
+              () => preordersApi.markAvailable(preorder.id),
+              'Produit réservé — appelez le client',
+              preorder.id,
+            )
+          }}
         ><ClipboardList className="mr-1 h-4 w-4" />Réserver</Button>
       )}
       {preorder.status === 'DISPONIBLE' && (
         <Button
           size={'sm'}
           disabled={busy}
-          onClick={() => runAction(
-            () => preordersApi.markCalled(preorder.id),
-            'Client marqué comme appelé',
-            preorder.id,
-          )}
+          onClick={(event) => {
+            event.stopPropagation()
+            runAction(
+              () => preordersApi.markCalled(preorder.id),
+              'Client marqué comme appelé',
+              preorder.id,
+            )
+          }}
         ><PhoneCall className="mr-1 h-4 w-4" />Client appelé</Button>
       )}
       {['DISPONIBLE', 'APPELE'].includes(preorder.status) && (
         <Button
           size="sm" variant="default"
           disabled={busy}
-          onClick={() => runAction(
-            () => preordersApi.deliver(preorder.id),
-            'Précommande remise au client',
-            preorder.id,
-            true,
-          )}
+          onClick={(event) => {
+            event.stopPropagation()
+            runAction(
+              () => preordersApi.deliver(preorder.id),
+              'Précommande remise au client',
+              preorder.id,
+              true,
+            )
+          }}
         ><CheckCircle2 className="mr-1 h-4 w-4" />Remettre</Button>
       )}
       {['EN_ATTENTE', 'DISPONIBLE', 'APPELE'].includes(preorder.status) && (
         <Button
           size={'sm'} variant="ghost"
           className="text-danger-500"
-          onClick={() => { setCancelTarget(preorder); setCancelReason('') }}
+          onClick={(event) => {
+            event.stopPropagation()
+            setCancelTarget(preorder)
+            setCancelReason('')
+          }}
         ><Ban className="mr-1 h-4 w-4" />Annuler</Button>
       )}
       <Button
         size={'sm'} variant="outline"
-        onClick={() => openReceipt(preorder.id)}
+        onClick={(event) => { event.stopPropagation(); openReceipt(preorder.id) }}
       ><Printer className="mr-1 h-4 w-4" />Réimprimer le reçu</Button>
     </div>
   )
@@ -328,7 +343,12 @@ export default function PreordersPage() {
                 </TableHeader>
                 <TableBody>
                   {items.map((preorder) => (
-                    <TableRow key={preorder.id}>
+                    <TableRow
+                      key={preorder.id}
+                      className={preorder.sale_id ? 'cursor-pointer' : undefined}
+                      onClick={preorder.sale_id ? () => setSaleDetailId(preorder.sale_id) : undefined}
+                      title={preorder.sale_id ? 'Cliquez pour voir la vente liée' : undefined}
+                    >
                       <TableCell className="font-mono text-xs">
                         {preorder.pickup_code}
                         <br /><span className="text-gray-500">{preorder.reference}</span>
@@ -343,27 +363,46 @@ export default function PreordersPage() {
                           {formatCurrency(preorder.unit_price)} l'unité
                         </span>
                       </TableCell>
-                      <TableCell>{preorder.sale_number || '-'}</TableCell>
+                      <TableCell>
+                        {preorder.sale_id ? (
+                          <button
+                            type="button"
+                            className="font-medium text-primary-600 underline-offset-2 hover:underline dark:text-primary-300"
+                            onClick={(event) => { event.stopPropagation(); setSaleDetailId(preorder.sale_id) }}
+                          >
+                            {preorder.sale_number || `#${preorder.sale_id}`}
+                          </button>
+                        ) : (preorder.sale_number || '-')}
+                      </TableCell>
                       <TableCell>{statusBadge(preorder.status)}</TableCell>
                       <TableCell>
                         {preorder.created_at ? formatDate(preorder.created_at) : '-'}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button variant="ghost" size="sm" onClick={() => setDetail(preorder)}>
+                        <Button
+                          variant="ghost" size="sm"
+                          onClick={(event) => { event.stopPropagation(); setDetail(preorder) }}
+                        >
                           Détails
                         </Button>
                         {['DISPONIBLE', 'APPELE'].includes(preorder.status) && (
                           <Button
                             variant="ghost" size="sm" disabled={busy}
-                            onClick={() => runAction(
-                              () => preordersApi.deliver(preorder.id),
-                              'Précommande remise au client',
-                              preorder.id,
-                              true,
-                            )}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              runAction(
+                                () => preordersApi.deliver(preorder.id),
+                                'Précommande remise au client',
+                                preorder.id,
+                                true,
+                              )
+                            }}
                           >Remettre</Button>
                         )}
-                        <Button variant="ghost" size="sm" onClick={() => openReceipt(preorder.id)}>
+                        <Button
+                          variant="ghost" size="sm"
+                          onClick={(event) => { event.stopPropagation(); openReceipt(preorder.id) }}
+                        >
                           <Printer className="h-4 w-4" />
                         </Button>
                       </TableCell>
@@ -500,6 +539,12 @@ export default function PreordersPage() {
           </DialogContent>
         </Dialog>
       )}
+
+      <SaleDetailsModal
+        open={saleDetailId !== null}
+        saleId={saleDetailId}
+        onClose={() => setSaleDetailId(null)}
+      />
     </div>
   )
 }

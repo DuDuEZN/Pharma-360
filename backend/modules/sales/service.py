@@ -1418,7 +1418,11 @@ class SaleService:
                 select(SaleItem).where(SaleItem.sale_id == sale.id)
             )
             items = result.scalars().all()
-            total = sum(float(item.total_price) for item in items)
+            # La file caisse affiche le montant à encaisser, pas le total de la
+            # facture : pour une vente assurance, l'assureur règle le reste.
+            total = rules.amount_due(
+                sale.is_insurance_sale, sale.total, sale.patient_amount
+            )
 
             queue_items.append(
                 QueueItem(

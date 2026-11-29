@@ -88,7 +88,25 @@ function CashierPage() {
     { value: 'mobile', label: 'Mobile Money', icon: DollarSign },
   ]
 
-  const getSaleTotal = (sale) => Number(sale?.total ?? sale?.total_amount ?? 0)
+  const getInvoiceTotal = (sale) => Number(sale?.total ?? sale?.total_amount ?? 0)
+
+  // Une vente assurance est facturée à l'assureur : la caisse n'encaisse que
+  // la part client. `amount_due` est fourni par l'API ; les replays gardent la
+  // compatibilité avec les réponses plus anciennes.
+  const getAmountDue = (sale) => {
+    if (!sale) return 0
+    const explicit = Number(sale.amount_due)
+    if (sale.amount_due !== undefined && sale.amount_due !== null && Number.isFinite(explicit)) {
+      return explicit
+    }
+    if (sale.is_insurance_sale) {
+      const patientAmount = Number(sale.patient_amount)
+      if (sale.patient_amount !== undefined && sale.patient_amount !== null && Number.isFinite(patientAmount)) {
+        return patientAmount
+      }
+    }
+    return getInvoiceTotal(sale)
+  }
 
   const saleItems = selectedSale?.items || []
 
@@ -389,8 +407,8 @@ function CashierPage() {
     }
     
     const isCreditSale = Boolean(selectedSale?.is_credit) || selectedSale?.payment_method === 'credit'
-    const paidAmount = isCreditSale ? getSaleTotal(selectedSale) : (parseFloat(amountPaid) || 0)
-    const totalAmount = getSaleTotal(selectedSale)
+    const paidAmount = isCreditSale ? getAmountDue(selectedSale) : (parseFloat(amountPaid) || 0)
+    const totalAmount = getAmountDue(selectedSale)
     
     if (!isCreditSale && paidAmount < totalAmount) {
       addToast({
@@ -433,6 +451,10 @@ function CashierPage() {
         tax_amount: Number(selectedSale.tax_amount ?? 0),
         discount_amount: Number(selectedSale.discount ?? 0),
         total_amount: totalAmount,
+        invoice_total: getInvoiceTotal(selectedSale),
+        insurance_amount: Number(selectedSale.insurance_amount ?? 0),
+        patient_amount: Number(selectedSale.patient_amount ?? totalAmount),
+        is_insurance_sale: Boolean(selectedSale.is_insurance_sale),
         customer_name: selectedSale.customer_name || selectedSale.customer?.name || 'Anonyme',
         items: selectedSale.items || []
       }
@@ -535,7 +557,7 @@ function CashierPage() {
 
   const calculateChange = () => {
     const paidAmount = parseFloat(amountPaid) || 0
-    const totalAmount = getSaleTotal(selectedSale)
+    const totalAmount = getAmountDue(selectedSale)
     return paidAmount - totalAmount
   }
 
@@ -564,7 +586,7 @@ function CashierPage() {
   }
 
   const statusConfig = getStatusConfig()
-  const saleTotal = getSaleTotal(selectedSale)
+  const saleTotal = getAmountDue(selectedSale)
 
   const cashSession = cashState.session
   const hasOpenCashSession = Boolean(cashState.has_open_session)
@@ -720,7 +742,7 @@ function CashierPage() {
                     <TableHead>N° Vente</TableHead>
                     <TableHead>Date</TableHead>
                     <TableHead>Produits</TableHead>
-                    <TableHead>Montant</TableHead>
+                    <TableHead>À encaisser</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -744,7 +766,7 @@ function CashierPage() {
                       </TableCell>
                       <TableCell>
                         <span className="font-medium text-primary-600 dark:text-primary-400">
-                          {formatCurrency(getSaleTotal(sale))}
+                          {formatCurrency(getAmountDue(sale))}
                         </span>
                       </TableCell>
                       <TableCell className="text-right">
@@ -774,7 +796,7 @@ function CashierPage() {
             </CardTitle>
             {selectedSale && (
               <CardDescription>
-                {selectedSale.items?.length || selectedSale.item_count || 0} produit(s) - {formatCurrency(saleTotal)}
+                {selectedSale.items?.length || selectedSale.item_count || 0} produit(s) - à encaisser {formatCurrency(saleTotal)}
               </CardDescription>
             )}
           </CardHeader>
@@ -990,8 +1012,24 @@ function CashierPage() {
                       </span>
                     </div>
                   )}
+                  {selectedSale.is_insurance_sale && (
+                    <>
+                      <div className="flex items-center justify-between text-sm">
+                        <span>Facture (total):</span>
+                        <span>{formatCurrency(getInvoiceTotal(selectedSale))}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-sm">
+                        <span>Part assureur:</span>
+                        <span>{formatCurrency(Number(selectedSale.insurance_amount ?? 0))}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-sm">
+                        <span>Reste à charge client:</span>
+                        <span>{formatCurrency(Number(selectedSale.patient_amount ?? saleTotal))}</span>
+                      </div>
+                    </>
+                  )}
                   <div className="flex items-center justify-between font-bold text-lg">
-                    <span>Total:</span>
+                    <span>{selectedSale.is_insurance_sale ? 'À encaisser:' : 'Total:'}</span>
                     <span className="text-primary-600 dark:text-primary-400">
                       {formatCurrency(saleTotal)}
                     </span>
@@ -1023,7 +1061,7 @@ function CashierPage() {
                         Montant payé
                       </label>
                       <span className="text-sm text-gray-500">
-                        Total: {formatCurrency(saleTotal)}
+                        {selectedSale.is_insurance_sale ? 'À encaisser' : 'Total'}: {formatCurrency(saleTotal)}
                       </span>
                     </div>
                     <Input
@@ -1434,8 +1472,20 @@ function CashierPage() {
                     </span>
                   </div>
                 )}
+                {receipt.is_insurance_sale && (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm">Facture (total):</span>
+                      <span className="text-sm">{formatCurrency(receipt.invoice_total || 0)}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm">Part assureur:</span>
+                      <span className="text-sm">{formatCurrency(receipt.insurance_amount || 0)}</span>
+                    </div>
+                  </>
+                )}
                 <div className="flex items-center justify-between font-bold">
-                  <span>Total:</span>
+                  <span>{receipt.is_insurance_sale ? 'Encaissé (part client):' : 'Total:'}</span>
                   <span>{formatCurrency(receipt.total_amount || 0)}</span>
                 </div>
                 {receipt.change != null && (

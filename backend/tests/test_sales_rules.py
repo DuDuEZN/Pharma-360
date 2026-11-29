@@ -3,6 +3,47 @@
 from decimal import Decimal
 
 from backend.modules.sales import rules
+from backend.modules.sales.schemas import SaleResponse
+
+
+def test_amount_due_insurance_sale_is_patient_share():
+    """La caisse n'encaisse que la part client d'une vente assurée."""
+    assert rules.amount_due(True, "2239.64", "721.24") == Decimal("721.24")
+
+
+def test_amount_due_standard_sale_is_full_total():
+    """Une vente normale reste encaissée à son total TTC."""
+    assert rules.amount_due(False, "2239.64", "0") == Decimal("2239.64")
+
+
+def test_sale_response_exposes_amount_due():
+    """Le montant à encaisser est exposé par l'API, sans changer le total facture."""
+    response = SaleResponse.model_validate({
+        "id": 1,
+        "user_id": 1,
+        "status": "paid",
+        "subtotal": "100.00",
+        "tax_amount": "0",
+        "discount": "0",
+        "total": "100.00",
+        "is_insurance_sale": True,
+        "insurance_rate": "80",
+        "insurance_amount": "80.00",
+        "patient_amount": "20.00",
+        "customer_name": "Afiwa Dossou",
+        "user_name": "vendeur",
+        "is_pending": False,
+        "is_paid": True,
+        "is_cancelled": False,
+        "is_refunded": False,
+        "item_count": 1,
+        "total_items": 1,
+        "created_at": "2026-01-01T00:00:00",
+        "updated_at": "2026-01-01T00:00:00",
+    })
+    assert response.total == Decimal("100.00")
+    assert response.amount_due == Decimal("20.00")
+    assert response.model_dump()["amount_due"] == Decimal("20.00")
 
 
 def test_preorder_uses_stock_selling_price():
@@ -53,6 +94,24 @@ def test_price_line_insurance_mode_active():
     assert result.insurance_rate == Decimal("80.00")
     assert result.insurance_amount == Decimal("8.00")
     assert result.patient_amount == Decimal("2.00")
+
+
+def test_insurance_coverage_applies_to_tax_included_total():
+    """80 % de couverture = 80 % du TTC à l'assureur, 20 % au client."""
+    result = rules.price_line(
+        unit_price="150.00",
+        quantity=3,
+        tax_rate=18,
+        apply_tax=True,
+        is_reimbursable=True,
+        insurance_mode=True,
+        coverage_rate=80,
+    )
+    assert result.subtotal == Decimal("450.00")
+    assert result.tax_amount == Decimal("81.00")
+    assert result.total == Decimal("531.00")
+    assert result.insurance_amount == Decimal("424.80")
+    assert result.patient_amount == Decimal("106.20")
 
 
 def test_effective_rate_clamped():

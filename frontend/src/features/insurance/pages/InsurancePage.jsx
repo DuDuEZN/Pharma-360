@@ -14,6 +14,7 @@ import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
 } from '@/components/ui/select.jsx'
 import insuranceApi from '../api'
+import { SaleDetailsModal } from '@/features/sales'
 import { formatCurrency, formatDate } from '@/lib/utils'
 
 const TABS = [
@@ -64,6 +65,7 @@ export default function InsurancePage() {
   const [dialog, setDialog] = useState(null)
   const [form, setForm] = useState({})
   const [saving, setSaving] = useState(false)
+  const [saleDetailId, setSaleDetailId] = useState(null)
 
   const [invoiceForm, setInvoiceForm] = useState({
     insurance_structure_id: '', period_start: '', period_end: '', due_date: '', notes: '',
@@ -444,8 +446,23 @@ export default function InsurancePage() {
                 <TableHeader><TableRow><TableHead>N°</TableHead><TableHead>Date</TableHead><TableHead>Assuré</TableHead><TableHead>Assureur</TableHead><TableHead>Employeur</TableHead><TableHead>Total</TableHead><TableHead>Assureur</TableHead><TableHead>Client</TableHead><TableHead>Statut</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {sales.map((s) => (
-                    <TableRow key={s.id}>
-                      <TableCell>{s.sale_number}</TableCell>
+                    <TableRow
+                      key={s.id}
+                      className={s.id ? 'cursor-pointer' : undefined}
+                      onClick={s.id ? () => setSaleDetailId(s.id) : undefined}
+                      title={s.id ? 'Cliquez pour voir le détail de la vente' : undefined}
+                    >
+                      <TableCell>
+                        {s.id ? (
+                          <button
+                            type="button"
+                            className="font-medium text-primary-600 underline-offset-2 hover:underline dark:text-primary-300"
+                            onClick={(event) => { event.stopPropagation(); setSaleDetailId(s.id) }}
+                          >
+                            {s.sale_number || `#${s.id}`}
+                          </button>
+                        ) : (s.sale_number || '-')}
+                      </TableCell>
                       <TableCell>{s.created_at ? formatDate(s.created_at) : '-'}</TableCell>
                       <TableCell>{s.insured_customer_name || s.customer_name || '-'}</TableCell>
                       <TableCell>{s.insurer_snapshot || s.structure_name || '-'}</TableCell>
@@ -609,6 +626,12 @@ export default function InsurancePage() {
           </DialogContent>
         </Dialog>
       )}
+
+      <SaleDetailsModal
+        open={saleDetailId !== null}
+        saleId={saleDetailId}
+        onClose={() => setSaleDetailId(null)}
+      />
     </div>
   )
 }

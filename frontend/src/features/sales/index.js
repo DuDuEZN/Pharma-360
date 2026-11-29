@@ -14,6 +14,7 @@ import { ShoppingCart } from 'lucide-react'
 
 import SalesPage from './pages/SalesPage'
 import BulkLabelSheet from './components/BulkLabelSheet'
+import SaleDetailsModal from './components/SaleDetailsModal'
 import salesApi from './api'
 
 export const salesNavigation = {
@@ -28,9 +29,9 @@ export const salesModule = {
   licenseFeature: 'sales',
   navigation: salesNavigation,
   pages: { SalesPage },
-  components: { BulkLabelSheet },
+  components: { BulkLabelSheet, SaleDetailsModal },
   api: salesApi,
 }
 
-export { SalesPage, BulkLabelSheet, salesApi }
+export { SalesPage, BulkLabelSheet, SaleDetailsModal, salesApi }
 export default salesModule

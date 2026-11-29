@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -48,14 +48,21 @@ class CashService:
             Sale.status == "paid",
         )
 
+        # Une vente assurance est facturée à l'assureur : seule la part client
+        # est réellement encaissée par la caisse.
+        amount_due = case(
+            (Sale.is_insurance_sale.is_(True), Sale.patient_amount),
+            else_=Sale.total,
+        )
+
         total_query = select(
-            func.coalesce(func.sum(Sale.total), 0).label("total"),
+            func.coalesce(func.sum(amount_due), 0).label("total"),
             func.count(Sale.id).label("count"),
         ).where(*base_conditions)
         total_row = (await db.execute(total_query)).one()
 
         cash_query = select(
-            func.coalesce(func.sum(Sale.total), 0).label("total"),
+            func.coalesce(func.sum(amount_due), 0).label("total"),
             func.count(Sale.id).label("count"),
         ).where(*base_conditions, func.lower(Sale.payment_method) == "cash")
         cash_row = (await db.execute(cash_query)).one()

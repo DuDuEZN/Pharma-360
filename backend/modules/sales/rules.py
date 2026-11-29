@@ -46,6 +46,18 @@ def normalize_rate(rate) -> Decimal:
     return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def amount_due(is_insurance_sale: bool, total, patient_amount) -> Decimal:
+    """Montant réellement dû par le client à la caisse.
+
+    Pour une vente assurance, ``total`` reste le total de la facture adressée
+    à l'assureur : la caisse n'encaisse que ``patient_amount``. Pour une vente
+    normale, le montant dû est le total de la facture.
+    """
+    if is_insurance_sale:
+        return money(patient_amount)
+    return money(total)
+
+
 def unit_sale_price(product_price, batch_price=None) -> Decimal:
     """Prix unitaire de vente d'un produit, stocké ou précommandé.
 
@@ -136,8 +148,9 @@ def price_line(
 ) -> LinePricing:
     """Calcule une ligne : sous-total, TVA, total, part assurance et part client.
 
-    La part assurance est calculée sur le total de ligne hors TVA. La part
-    client complète le total TTC : ``patient = total TTC - assurance``.
+    Le taux de couverture s'applique au total TTC de la ligne (TVA incluse).
+    Le client supporte le solde : ``patient = total TTC - assurance``, soit
+    20 % du TTC pour une couverture de 80 %.
     """
     qty = int(quantity or 0)
     subtotal = money(as_decimal(unit_price) * qty)
@@ -156,7 +169,7 @@ def price_line(
         coverage_rate=coverage_rate,
         category_covered=covered,
     )
-    insurance_amount = money(subtotal * rate / HUNDRED)
+    insurance_amount = money(total * rate / HUNDRED)
     if insurance_amount > total:
         insurance_amount = total
     patient_amount = money(total - insurance_amount)

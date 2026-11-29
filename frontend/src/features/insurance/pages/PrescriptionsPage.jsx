@@ -21,6 +21,7 @@ import {
   Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
 } from '@/components/ui/select.jsx'
 import prescriptionsApi from '../prescriptionsApi'
+import { SaleDetailsModal } from '@/features/sales'
 import { formatDate } from '@/lib/utils'
 
 const PAGE_SIZE = 20
@@ -76,6 +77,7 @@ export default function PrescriptionsPage() {
   const [edit, setEdit] = useState(null)
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
+  const [saleDetailId, setSaleDetailId] = useState(null)
 
   const [patients, setPatients] = useState([])
   const [patientDialog, setPatientDialog] = useState(null)
@@ -329,7 +331,12 @@ export default function PrescriptionsPage() {
                 </TableHeader>
                 <TableBody>
                   {items.map((item) => (
-                    <TableRow key={item.id}>
+                    <TableRow
+                      key={item.id}
+                      className={item.sale_id ? 'cursor-pointer' : undefined}
+                      onClick={item.sale_id ? () => setSaleDetailId(item.sale_id) : undefined}
+                      title={item.sale_id ? 'Cliquez pour voir la vente liée' : undefined}
+                    >
                       <TableCell className="font-mono text-xs">{item.prescription_number}</TableCell>
                       <TableCell>{item.patient_name}</TableCell>
                       <TableCell>
@@ -342,7 +349,17 @@ export default function PrescriptionsPage() {
                           {item.prescription_type === 'ASSURANCE' ? 'Assurance' : 'Simple'}
                         </Badge>
                       </TableCell>
-                      <TableCell>{item.sale_number || '-'}</TableCell>
+                      <TableCell>
+                        {item.sale_id ? (
+                          <button
+                            type="button"
+                            className="font-medium text-primary-600 underline-offset-2 hover:underline dark:text-primary-300"
+                            onClick={(event) => { event.stopPropagation(); setSaleDetailId(item.sale_id) }}
+                          >
+                            {item.sale_number || `#${item.sale_id}`}
+                          </button>
+                        ) : (item.sale_number || '-')}
+                      </TableCell>
                       <TableCell>{item.created_at ? formatDate(item.created_at) : '-'}</TableCell>
                       <TableCell>
                         {item.correction_count > 0 ? (
@@ -350,11 +367,17 @@ export default function PrescriptionsPage() {
                         ) : '-'}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button variant="ghost" size="sm" onClick={() => setDetail(item)}>
+                        <Button
+                          variant="ghost" size="sm"
+                          onClick={(event) => { event.stopPropagation(); setDetail(item) }}
+                        >
                           <Eye className="h-4 w-4" />
                         </Button>
                         {canManage && (
-                          <Button variant="ghost" size="sm" onClick={() => openEdit(item)}>
+                          <Button
+                            variant="ghost" size="sm"
+                            onClick={(event) => { event.stopPropagation(); openEdit(item) }}
+                          >
                             <Pencil className="h-4 w-4" />
                           </Button>
                         )}
@@ -633,6 +656,12 @@ export default function PrescriptionsPage() {
           </DialogContent>
         </Dialog>
       )}
+
+      <SaleDetailsModal
+        open={saleDetailId !== null}
+        saleId={saleDetailId}
+        onClose={() => setSaleDetailId(null)}
+      />
     </div>
   )
 }
