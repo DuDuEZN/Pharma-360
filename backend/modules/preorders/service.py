@@ -15,6 +15,7 @@ from sqlalchemy.orm import selectinload
 
 from ...models.batch import Batch
 from ...models.movement import Movement
+from ...models.notification import Notification
 from ...models.preorder import Preorder
 from ...models.product import Product
 from .schemas import (
@@ -214,6 +215,12 @@ class PreorderService:
             preorder.status = "DISPONIBLE"
             preorder.available_at = datetime.utcnow()
             reserved += 1
+            db.add(Notification(
+                title="Précommande disponible",
+                message=f"Appeler {preorder.customer_name} au {preorder.customer_phone} : sa commande est arrivée.",
+                level="info",
+                link=f"/preorders/{preorder.id}",
+            ))
             await db.flush()
         return reserved
 

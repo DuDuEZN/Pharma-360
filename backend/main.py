@@ -396,6 +396,21 @@ async def startup_event():
                 )
             """))
 
+
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS notifications (
+                    id SERIAL PRIMARY KEY,
+                    recipient_role VARCHAR(30),
+                    recipient_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                    title VARCHAR(200) NOT NULL,
+                    message TEXT NOT NULL,
+                    level VARCHAR(20) NOT NULL DEFAULT 'info',
+                    link VARCHAR(255),
+                    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            """))
+
             # Tables RBAC roles/permissions (création idempotente).
             await conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS roles (

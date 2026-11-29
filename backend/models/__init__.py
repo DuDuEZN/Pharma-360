@@ -11,6 +11,7 @@ from .insurance_billing import InsuranceInvoice, InsuranceInvoiceLine, Insurance
 from .order import Order, OrderItem, Delivery, DeliveryItem
 from .invoice import Invoice
 from .movement import Movement
+from .notification import Notification
 from .patient import Employer, Patient
 from .permission import Permission, RolePermission
 from .preorder import Preorder
@@ -47,6 +48,7 @@ __all__ = [
     "InsuranceClient",
     "Prescription",
     "Preorder",
+    "Notification",
     "InsuranceInvoice",
     "InsuranceInvoiceLine",
     "InsurancePayment",

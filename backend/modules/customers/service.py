@@ -138,7 +138,7 @@ class CustomerService:
             select(Sale)
             .where(
                 Sale.customer_id == customer_id,
-                Sale.status.notin_(["cancelled", "refunded"]),
+                Sale.status.in_(["paid", "partial"]),
             )
             .options(selectinload(Sale.items))
             .order_by(desc(Sale.created_at))
@@ -162,7 +162,7 @@ class CustomerService:
             select(Sale)
             .where(
                 Sale.customer_id == customer_id,
-                Sale.status.notin_(["cancelled", "refunded"]),
+                Sale.status.in_(["paid", "partial"]),
             )
             .order_by(desc(Sale.created_at))
         )
@@ -189,7 +189,7 @@ class CustomerService:
             select(Sale)
             .where(
                 Sale.customer_id == customer_id,
-                Sale.status.notin_(["cancelled", "refunded"]),
+                Sale.status.in_(["paid", "partial"]),
             )
             .options(
                 selectinload(Sale.items).selectinload(SaleItem.product)
@@ -231,9 +231,9 @@ class CustomerService:
         Les ventes annulées et remboursées sont exclues : elles ne
         constituent ni un crédit ni un achat valide.
         """
-        if sale.status in ("cancelled", "refunded", "paid"):
+        if sale.status in ("cancelled", "refunded", "pending"):
             return False
-        return sale.status in ("pending", "partial") or sale.payment_method == "credit"
+        return sale.payment_method == "credit"
 
     @staticmethod
     async def get_customer_credit(customer_id: int, db: AsyncSession) -> dict:
@@ -242,7 +242,7 @@ class CustomerService:
             select(Sale)
             .where(
                 Sale.customer_id == customer_id,
-                Sale.status.notin_(["cancelled", "refunded"]),
+                Sale.status.in_(["paid", "partial"]),
             )
             .options(selectinload(Sale.items))
             .order_by(desc(Sale.created_at))
@@ -283,7 +283,7 @@ class CustomerService:
         result = await db.execute(
             select(func.coalesce(func.sum(Sale.total), 0)).where(
                 Sale.customer_id == customer_id,
-                Sale.status.notin_(["cancelled", "refunded"]),
+                Sale.status.in_(["paid", "partial"]),
             )
         )
         total_purchases = float(result.scalar() or 0)
@@ -292,7 +292,7 @@ class CustomerService:
         result = await db.execute(
             select(func.count(Sale.id)).where(
                 Sale.customer_id == customer_id,
-                Sale.status.notin_(["cancelled", "refunded"]),
+                Sale.status.in_(["paid", "partial"]),
             )
         )
         purchase_count = int(result.scalar() or 0)
@@ -301,7 +301,7 @@ class CustomerService:
         result = await db.execute(
             select(func.min(Sale.created_at)).where(
                 Sale.customer_id == customer_id,
-                Sale.status.notin_(["cancelled", "refunded"]),
+                Sale.status.in_(["paid", "partial"]),
             )
         )
         first_purchase_date = result.scalar()
@@ -309,7 +309,7 @@ class CustomerService:
         result = await db.execute(
             select(func.max(Sale.created_at)).where(
                 Sale.customer_id == customer_id,
-                Sale.status.notin_(["cancelled", "refunded"]),
+                Sale.status.in_(["paid", "partial"]),
             )
         )
         last_purchase_date = result.scalar()

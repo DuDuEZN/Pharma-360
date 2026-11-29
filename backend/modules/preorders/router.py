@@ -139,3 +139,32 @@ async def cancel(
     if preorder is None:
         raise HTTPException(status_code=404, detail="Précommande introuvable")
     return preorder
+
+
+from ...models.notification import Notification
+
+@router.get("/notifications")
+async def list_notifications(
+    unread_only: bool = False,
+    limit: int = Query(50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    q = select(Notification).order_by(Notification.created_at.desc()).limit(limit)
+    if unread_only:
+        q = q.where(Notification.is_read == False)
+    rows = (await db.execute(q)).scalars().all()
+    return [{"id": n.id, "title": n.title, "message": n.message, "level": n.level, "link": n.link, "is_read": n.is_read, "created_at": n.created_at} for n in rows]
+
+@router.post("/notifications/{nid}/read")
+async def mark_read(
+    nid: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    n = await db.get(Notification, nid)
+    if n is None:
+        raise HTTPException(status_code=404, detail="Notification introuvable")
+    n.is_read = True
+    await db.flush()
+    return {"ok": True}
