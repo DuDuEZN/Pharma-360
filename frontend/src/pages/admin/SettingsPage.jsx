@@ -4,6 +4,7 @@ import { useAuth } from '@/hooks/useAuth'
 import api from '@/lib/api'
 import emecefApi from '@/features/cash/emecefApi'
 import { emitPharmacyUpdated } from '@/lib/pharmacy'
+import { SECURITY_SETTINGS_UPDATED_EVENT } from '@/hooks/useSessionLock'
 import { useToast } from '@/components/common/Toast'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card.jsx'
 import { Button } from '@/components/ui/button.jsx'
@@ -253,6 +254,8 @@ function SettingsPage() {
         // cache local indisponible : le serveur reste la source de vérité
       }
       emitPharmacyUpdated(pharmacySnapshot)
+      // Le verrouillage doit prendre effet immédiatement après la sauvegarde.
+      window.dispatchEvent(new CustomEvent(SECURITY_SETTINGS_UPDATED_EVENT))
       addToast({
         type: 'success',
         title: 'Paramètres sauvegardés',

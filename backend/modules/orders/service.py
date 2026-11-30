@@ -14,6 +14,7 @@ from ...models.order import Order, OrderItem, Delivery, DeliveryItem
 from ...models.supplier import Supplier
 from ...models.product import Product
 from ...models.batch import Batch
+from ...models.movement import Movement
 from .schemas import (
     OrderCreate, OrderUpdate, OrderResponse, OrderListResponse, OrderItemResponse,
 )
@@ -34,6 +35,37 @@ def build_batch_barcode(product, batch_number: Optional[str]) -> Optional[str]:
     if not root:
         return lot or None
     return f"{root}-{lot}" if lot else root
+
+
+class DeliveryMovementHelper:
+    """Trace dans les mouvements les entrées de stock issues des livraisons."""
+
+    @staticmethod
+    def stock_in(
+        batch,
+        product_id,
+        quantity,
+        old_quantity=0,
+        user_id=None,
+        notes=None,
+    ):
+        quantity = int(quantity or 0)
+        previous = int(old_quantity or 0)
+        return Movement(
+            type="purchase",
+            # La contrainte DB movements_reference_type_check autorise
+            # ('batch', 'sale', 'return', 'invoice') : une réception est
+            # tracée sur le lot créé, pas sur la livraison elle-même.
+            reference_id=batch.id,
+            reference_type="batch",
+            product_id=product_id,
+            batch_id=batch.id,
+            old_quantity=previous,
+            new_quantity=previous + quantity,
+            quantity_change=quantity,
+            user_id=user_id,
+            notes=notes,
+        )
 
 
 class OrderService:
@@ -701,6 +733,15 @@ class DeliveryService:
                     status="active",
                 )
                 db.add(batch)
+                await db.flush()  # batch.id est nécessaire pour le mouvement
+                db.add(
+                    DeliveryMovementHelper.stock_in(
+                        batch,
+                        item.product_id,
+                        conforming,
+                        notes=f"Réception livraison #{d.id} - lot {batch_number}",
+                    )
+                )
                 received_product_ids.add(item.product_id)
             d.stock_applied = True
             if received_product_ids:
@@ -755,11 +796,13 @@ class DeliveryService:
                 if existing_batch is not None and existing_batch.product_id == item.product_id:
                     # Le meme lot est receptionne a nouveau : on cumule les
                     # quantites au lieu de violer la contrainte d'unicite.
-                    existing_batch.quantity = int(existing_batch.quantity or 0) + conforming
+                    movement_previous = int(existing_batch.quantity or 0)
+                    existing_batch.quantity = movement_previous + conforming
                     existing_batch.initial_quantity = int(existing_batch.initial_quantity or 0) + conforming
                     if not existing_batch.barcode:
                         existing_batch.barcode = build_batch_barcode(product, existing_batch.batch_number)
                     item.barcode = existing_batch.barcode
+                    movement_batch = existing_batch
                 else:
                     if existing_batch is not None:
                         # Numero de lot deja utilise pour un autre produit :
@@ -767,7 +810,7 @@ class DeliveryService:
                         batch_number = "%s-%d-%d" % (batch_number, d.id, item.id)
                     batch_barcode = build_batch_barcode(product, batch_number)
                     item.barcode = batch_barcode
-                    db.add(Batch(
+                    movement_batch = Batch(
                         product_id=item.product_id,
                         batch_number=batch_number,
                         barcode=batch_barcode,
@@ -787,7 +830,20 @@ class DeliveryService:
                             )
                         ),
                         status="active",
-                    ))
+                    )
+                    db.add(movement_batch)
+                    await db.flush()  # batch.id est nécessaire pour le mouvement
+                    movement_previous = 0
+                db.add(
+                    DeliveryMovementHelper.stock_in(
+                        movement_batch,
+                        item.product_id,
+                        conforming,
+                        old_quantity=movement_previous,
+                        user_id=user_id,
+                        notes=f"Validation livraison #{d.id} - lot {movement_batch.batch_number}",
+                    )
+                )
             d.stock_applied = True
             if received_product_ids:
                 from ..preorders.service import PreorderService

@@ -64,6 +64,33 @@ async def get_settings(
     return _mask_secrets(_load_settings())
 
 
+def _safe_positive_int(value, default: int, minimum: int, maximum: int) -> int:
+    """Normalise une durée saisie dans les paramètres (chaîne ou nombre)."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, min(number, maximum))
+
+
+@router.get("/security")
+async def get_client_security_settings(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Paramètres de verrouillage nécessaires au client, sans secret.
+
+    Accessible à tout utilisateur authentifié : l'écran de verrouillage doit
+    pouvoir lire la durée d'inactivité même pour un caissier.
+    """
+    data = _load_settings()
+    return {
+        "session_lock": data.get("session_lock") is not False,
+        "session_timeout": _safe_positive_int(data.get("session_timeout"), 30, 1, 1440),
+        "lockout_duration": _safe_positive_int(data.get("lockout_duration"), 15, 1, 1440),
+    }
+
+
 @router.put("")
 async def update_settings(
     settings: Dict[str, Any],

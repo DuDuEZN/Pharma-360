@@ -23,19 +23,43 @@ export function formatCurrency(amount, currency = 'XOF') {
 }
 
 /**
- * Parse date string to Date object
+ * Parse date string to Date object.
+ *
+ * Une date sans heure (`YYYY-MM-DD`) est interprétée en heure locale :
+ * `new Date('2026-11-30')` la traite en UTC et décale d'un jour en UTC-1/-2.
  */
 export function parseDate(dateString) {
   if (!dateString) return null
+  if (typeof dateString === 'string') {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateString)
+    if (match) {
+      return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    }
+  }
   const date = new Date(dateString)
   return isNaN(date.getTime()) ? null : date
+}
+
+/**
+ * Date (locale) -> YYYY-MM-DD pour les paramètres API.
+ */
+export function toDateParam(value) {
+  if (!value) return ''
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value
+  const date = value instanceof Date ? value : new Date(value)
+  if (isNaN(date.getTime())) return ''
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 
 /**
  * Format date for display
  */
 export function formatDate(dateString, locale = 'fr-FR') {
-  const date = new Date(dateString)
+  const date = parseDate(dateString)
+  if (!date) return '—'
   return date.toLocaleDateString(locale, {
     year: 'numeric',
     month: 'long',
@@ -47,8 +71,8 @@ export function formatDate(dateString, locale = 'fr-FR') {
  * Format a date as day + short month (ex: "12 nov.")
  */
 export function formatDateShort(dateString, locale = 'fr-FR') {
-  const date = new Date(dateString)
-  if (isNaN(date.getTime())) return '—'
+  const date = parseDate(dateString)
+  if (!date) return '—'
   return date.toLocaleDateString(locale, {
     day: '2-digit',
     month: 'short'
@@ -56,10 +80,23 @@ export function formatDateShort(dateString, locale = 'fr-FR') {
 }
 
 /**
+ * Format a YYYY-MM-DD date as dd/mm without UTC shift.
+ */
+export function formatDayMonth(dateString, locale = 'fr-FR') {
+  const date = parseDate(dateString)
+  if (!date) return '—'
+  return date.toLocaleDateString(locale, {
+    day: '2-digit',
+    month: '2-digit'
+  })
+}
+
+/**
  * Format date with time
  */
 export function formatDateTime(dateString, locale = 'fr-FR') {
-  const date = new Date(dateString)
+  const date = parseDate(dateString)
+  if (!date) return '—'
   return date.toLocaleString(locale, {
     year: 'numeric',
     month: 'short',

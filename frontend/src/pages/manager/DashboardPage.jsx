@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge.jsx';
 import { Separator } from '@/components/ui/Separator';
 import apiClient from '@/lib/api';
 import { useTheme } from '@/providers/ThemeProvider';
-import { cn, formatCurrency, formatDate } from '@/lib/utils';
+import { cn, formatCurrency, formatDate, formatDateShort, formatDayMonth, toDateParam } from '@/lib/utils';
 
 // Register ChartJS components
 ChartJS.register(
@@ -96,14 +96,6 @@ const DashboardPage = () => {
     { value: 'custom', label: 'Personnalisé' }
   ];
 
-  const toDateParam = (value) => {
-    const d = new Date(value);
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
-
   const fetchDashboardData = async () => {
     try {
       setLoading(true);
@@ -116,7 +108,7 @@ const DashboardPage = () => {
       // Statistiques de ventes (source réelle : sales / sale_items) et
       // rubriques stock du tableau de bord.
       const [overviewResponse, salesStatsResponse] = await Promise.all([
-        apiClient.get('/dashboard/overview'),
+        apiClient.get('/dashboard/overview', { params }),
         apiClient.get('/dashboard/sales-stats', { params: { ...params, limit: 5 } }),
       ]);
 
@@ -142,12 +134,7 @@ const DashboardPage = () => {
 
       const daily = statsData.daily || [];
       setSalesData({
-        labels: daily.map(item =>
-          new Date(`${item.date}T00:00:00`).toLocaleDateString('fr-FR', {
-            day: '2-digit',
-            month: 'short',
-          })
-        ),
+        labels: daily.map(item => formatDateShort(item.date)),
         data: daily.map(item => item.revenue),
         counts: daily.map(item => item.sales_count),
       });
@@ -565,7 +552,10 @@ const DashboardPage = () => {
               <TrendingUp className="h-5 w-5 text-primary-600" />
               Mouvements de stock
             </CardTitle>
-            <CardDescription>Entrées et sorties des deux dernières semaines</CardDescription>
+            <CardDescription>
+              Entrées et sorties du {formatDate(toDateParam(dateRange.from))} au{' '}
+              {formatDate(toDateParam(dateRange.to))}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {loading && !overviewData ? (
@@ -592,10 +582,7 @@ const DashboardPage = () => {
                     return (
                       <div key={day.date} className="flex items-center gap-2 text-[11px]">
                         <span className="w-16 shrink-0 text-gray-500">
-                          {new Date(day.date).toLocaleDateString('fr-FR', {
-                            day: '2-digit',
-                            month: '2-digit',
-                          })}
+                          {formatDayMonth(day.date)}
                         </span>
                         <div className="flex flex-1 items-center gap-1">
                           <div className="h-2 flex-1 overflow-hidden rounded-full bg-black/[0.04] dark:bg-white/[0.08]">

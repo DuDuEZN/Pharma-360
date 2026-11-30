@@ -6,6 +6,7 @@ import { CartProvider } from '@/providers/CartProvider'
 import { BarcodeScannerProvider } from '@/hooks/useBarcodeScanner'
 import { WebSocketProvider } from '@/hooks/useWebSocket'
 import { AlertsProvider } from '@/hooks/useAlerts'
+import { SessionLockProvider } from '@/hooks/useSessionLock'
 
 // Design System Providers
 import { ThemeProvider } from '@/providers/ThemeProvider'
@@ -83,6 +84,7 @@ function App() {
             <WebSocketProvider>
               <AlertsProvider>
                 <AlertProvider>
+                  <SessionLockProvider>
                   <Toaster />
                   <Routes>
                     <Route path="/login" element={<LoginPage />} />
@@ -183,6 +185,7 @@ function App() {
                     
                     <Route path="*" element={<div className="min-h-screen flex items-center justify-center text-2xl">404 - Page non trouvée</div>} />
                   </Routes>
+                  </SessionLockProvider>
                 </AlertProvider>
               </AlertsProvider>
             </WebSocketProvider>

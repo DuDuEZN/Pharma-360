@@ -5,7 +5,7 @@ Fournit les rubriques du tableau de bord gestionnaire :
 - Vue générale : produits en stock, en rupture, périmés, péremption proche
 - Activités : produits en stock, dormants, en surstock
 - Valorisation : valeur d'achat, valeur de vente, marge, stock périmé
-- Mouvements de stock sur les deux dernières semaines
+- Mouvements de stock sur la période demandée (14 jours par défaut)
 """
 
 from datetime import date, datetime, timedelta
@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.database import get_db
 from ...core.security import RBACUtils, get_current_user
+from ...models.batch import Batch
 from ...models.category import Category
 from ...models.movement import Movement
 from ...models.product import Product
@@ -41,10 +42,16 @@ def _require_manager(user: User) -> None:
 
 @router.get("/overview")
 async def get_dashboard_overview(
+    start_date: Optional[date] = Query(None, description="Début de période (incluse)"),
+    end_date: Optional[date] = Query(None, description="Fin de période (incluse)"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Synthèse complète du tableau de bord (stock, activité, valorisation, mouvements)."""
+    """Synthèse complète du tableau de bord (stock, activité, valorisation, mouvements).
+
+    La période choisie dans le tableau de bord s'applique également aux
+    mouvements de stock. Sans paramètre, on conserve les 14 derniers jours.
+    """
     _require_manager(current_user)
 
     today = date.today()
@@ -105,18 +112,26 @@ async def get_dashboard_overview(
         if int(product.current_stock or 0) > 0 and product.id not in sold_ids
     )
 
-    # Mouvements de stock sur les deux dernières semaines.
-    movement_start = datetime.combine(
-        today - timedelta(days=MOVEMENT_DAYS - 1), datetime.min.time()
-    )
+    # Mouvements de stock sur la période demandée (14 jours par défaut).
+    # ``func.date`` est volontairement aligné sur /dashboard/sales-stats :
+    # les dates sont groupées telles qu'elles sont stockées, sans décalage UTC.
+    movement_end = end_date or today
+    movement_start = start_date or (movement_end - timedelta(days=MOVEMENT_DAYS - 1))
+    if movement_start > movement_end:
+        movement_start, movement_end = movement_end, movement_start
+    period_days = (movement_end - movement_start).days + 1
+
     movement_result = await db.execute(
-        select(Movement).where(Movement.created_at >= movement_start)
+        select(Movement).where(
+            func.date(Movement.created_at) >= movement_start,
+            func.date(Movement.created_at) <= movement_end,
+        )
     )
     movements = movement_result.scalars().all()
 
     daily_map = {}
-    for offset in range(MOVEMENT_DAYS):
-        day = today - timedelta(days=MOVEMENT_DAYS - 1 - offset)
+    for offset in range(period_days):
+        day = movement_start + timedelta(days=offset)
         daily_map[day.isoformat()] = {"date": day.isoformat(), "inbound": 0, "outbound": 0}
 
     total_inbound = total_outbound = 0
@@ -132,6 +147,30 @@ async def get_dashboard_overview(
         else:
             entry["outbound"] += abs(change)
             total_outbound += abs(change)
+
+    # Les lots créés avant la traçabilité des mouvements (livraisons déjà
+    # appliquées) n'ont pas de mouvement : on les compte comme entrées à leur
+    # date de réception, sans doubler ceux qui possèdent déjà un mouvement.
+    traced_batch_ids = select(Movement.reference_id).where(
+        Movement.reference_type == "batch",
+        Movement.quantity_change > 0,
+    )
+    batch_result = await db.execute(
+        select(Batch).where(
+            Batch.id.notin_(traced_batch_ids),
+            Batch.received_date >= movement_start,
+            Batch.received_date <= movement_end,
+        )
+    )
+    for batch in batch_result.scalars().all():
+        quantity = int(batch.initial_quantity or batch.quantity or 0)
+        if quantity <= 0:
+            continue
+        entry = daily_map.get(batch.received_date.isoformat())
+        if entry is None:
+            continue
+        entry["inbound"] += quantity
+        total_inbound += quantity
 
     return {
         "overview": {
@@ -153,7 +192,9 @@ async def get_dashboard_overview(
             "expired_value": round(expired_value, 2),
         },
         "movements": {
-            "days": MOVEMENT_DAYS,
+            "days": period_days,
+            "start_date": movement_start.isoformat(),
+            "end_date": movement_end.isoformat(),
             "daily": list(daily_map.values()),
             "totals": {
                 "inbound": total_inbound,

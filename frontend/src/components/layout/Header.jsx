@@ -1,14 +1,16 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
+import { useSessionLock } from '../../hooks/useSessionLock'
 import { useTheme } from '../../providers/ThemeProvider'
-import { Menu, Bell, Search, ChevronDown, Sun, Moon } from 'lucide-react'
+import { Menu, Bell, Search, ChevronDown, Sun, Moon, LockKeyhole } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Avatar } from '../ui/Avatar'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '../ui/DropdownMenu'
 
 function Header({ onMenuClick }) {
   const { user, logout } = useAuth()
+  const { lock } = useSessionLock()
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const [unreadNotifications, setUnreadNotifications] = useState(3)
@@ -125,6 +127,10 @@ function Header({ onMenuClick }) {
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={lock}>
+                  <LockKeyhole className="mr-2 h-4 w-4" />
+                  Verrouiller la session
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={handleLogout}
                   className={cn('text-danger-600 focus:text-danger-600 dark:text-danger-400 dark:focus:text-danger-400')}
