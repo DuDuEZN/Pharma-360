@@ -19,6 +19,7 @@ from .catalog import router as catalog_router
 from .cash import router as cash_router
 from .customers import router as customers_router
 from .emecef import router as emecef_router
+from .finance import router as finance_router
 from .insurance import router as insurance_router
 from .inventory import router as inventory_router
 from .orders import router as orders_router
@@ -112,6 +113,17 @@ MODULES: tuple[ModuleSpec, ...] = (
         depends_on=("sales",),
         license_feature="customers",
         description="Clients, historique d'achats, crédit et statistiques.",
+    ),
+    ModuleSpec(
+        name="finance",
+        router=finance_router,
+        enabled=_module_flag("finance"),
+        depends_on=(),
+        license_feature="finance",
+        description=(
+            "Gestion financière gérant : portefeuilles, créances, dettes, "
+            "dépenses, transferts, patrimoine et emprunts."
+        ),
     ),
     ModuleSpec(
         name="inventory",

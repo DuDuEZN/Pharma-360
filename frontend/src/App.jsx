@@ -29,6 +29,7 @@ import { InventoryPage } from '@/features/inventory'
 import { OrdersPage, OrderFormPage } from '@/features/orders'
 import { AdminReportsPage, ManagerReportsPage, ReportFormPage } from '@/features/reports'
 import { SalesPage } from '@/features/sales'
+import { FinanceDashboardPage } from '@/features/finance'
 import { InsurancePage, PrescriptionsPage, PreordersPage } from '@/features/insurance'
 
 // Admin Pages
@@ -114,6 +115,16 @@ function App() {
                       
                       {/* Sales */}
                       <Route path="/sales" element={<SalesPage />} />
+
+                      {/* Gestion financière (admin / manager) */}
+                      <Route
+                        path="/finance"
+                        element={
+                          <RoleRoute roles={['admin', 'manager']}>
+                            <FinanceDashboardPage />
+                          </RoleRoute>
+                        }
+                      />
 
                       {/* Modules de gestion (hors Gestionnaire) */}
                       <Route path="/insurance" element={<InsurancePage />} />

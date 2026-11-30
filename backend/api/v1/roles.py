@@ -65,23 +65,30 @@ DEFAULT_PERMISSIONS = [
     ("edit_settings", "Modifier les paramètres", "Paramètres"),
     ("view_roles", "Voir les rôles", "Rôles"),
     ("manage_roles", "Gérer les rôles", "Rôles"),
+    ("finance.read", "Consulter la gestion financière", "Finance"),
+    ("finance.write", "Enregistrer des opérations financières", "Finance"),
+    ("finance.admin", "Administrer les paramètres financiers", "Finance"),
 ]
 
 
 DEFAULT_ROLE_PERMISSIONS = {
     "admin": None,  # all
-    "manager": ["view_products", "view_sales", "view_inventory", "adjust_stock", "remove_expired", "view_reports", "export_reports", "view_settings", "edit_settings"],
+    "manager": ["view_products", "view_sales", "view_inventory", "adjust_stock", "remove_expired", "view_reports", "export_reports", "view_settings", "edit_settings", "finance.read", "finance.write"],
     "seller": ["view_products", "view_sales", "create_sale", "view_inventory"],
     "cashier": ["view_sales", "create_sale"],
 }
 
 
 async def _seed(db: AsyncSession):
-    # Permissions
+    # Permissions : insère uniquement les nouvelles (idempotent).
     existing = (await db.execute(select(Permission))).scalars().all()
-    if not existing:
-        for name, desc, cat in DEFAULT_PERMISSIONS:
+    existing_names = {p.name for p in existing}
+    added = False
+    for name, desc, cat in DEFAULT_PERMISSIONS:
+        if name not in existing_names:
             db.add(Permission(name=name, description=desc, category=cat))
+            added = True
+    if added:
         await db.commit()
     perms = (await db.execute(select(Permission))).scalars().all()
     perm_map = {p.name: p.id for p in perms}
@@ -110,6 +117,34 @@ async def _seed(db: AsyncSession):
         for pid in to_link:
             db.add(RolePermission(role_id=role.id, permission_id=pid))
         await db.commit()
+
+    # Accès finance garanti sur les bases existantes (les liens déjà présents
+    # ne sont jamais supprimés, on ajoute seulement les manquants).
+    finance_grants = {
+        "admin": ("finance.read", "finance.write", "finance.admin"),
+        "manager": ("finance.read", "finance.write"),
+    }
+    for role in roles:
+        wanted = finance_grants.get(role.name)
+        if not wanted:
+            continue
+        linked = set(
+            (
+                await db.execute(
+                    select(RolePermission.permission_id).where(
+                        RolePermission.role_id == role.id
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for name in wanted:
+            permission_id = perm_map.get(name)
+            if permission_id and permission_id not in linked:
+                db.add(RolePermission(role_id=role.id, permission_id=permission_id))
+                linked.add(permission_id)
+    await db.commit()
 
 
 @router.get("/permissions")
