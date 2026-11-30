@@ -209,6 +209,110 @@ class FinanceTransfer(Base):
     )
 
 
+class FinanceCategory(Base):
+    """Catégorie personnalisable de dépense (ou de recette)."""
+
+    __tablename__ = "fin_categories"
+    __table_args__ = (
+        CheckConstraint(
+            "category_type IN ('EXPENSE', 'INCOME')", name="ck_fin_categories_type"
+        ),
+        UniqueConstraint(
+            "category_type", "name", name="uq_fin_categories_name_type"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    category_type: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="EXPENSE", index=True
+    )
+    account_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, index=True
+    )
+    is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        onupdate=_utcnow,
+        server_default=func.now(),
+    )
+
+
+class FinanceExpense(Base):
+    """Dépense courante payée depuis un portefeuille."""
+
+    __tablename__ = "fin_expenses"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_fin_expenses_amount_positive"),
+        CheckConstraint(
+            "status IN ('POSTED', 'REVERSED')", name="ck_fin_expenses_status"
+        ),
+        CheckConstraint(
+            "payment_method IN ('CASH', 'BANK', 'MOBILE_MONEY', 'CARD', 'OTHER')",
+            name="ck_fin_expenses_method",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    category_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("fin_categories.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    wallet_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("fin_wallets.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    expense_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    beneficiary: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    payment_method: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="CASH"
+    )
+    reference: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    justification: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    attachment_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    account_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="POSTED", index=True
+    )
+    transaction_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("fin_transactions.id", ondelete="RESTRICT"),
+        nullable=False,
+        unique=True,
+    )
+    reversal_transaction_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("fin_transactions.id", ondelete="SET NULL"), nullable=True
+    )
+    idempotency_key: Mapped[Optional[str]] = mapped_column(
+        String(160), unique=True, nullable=True
+    )
+    created_by_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_by_name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        onupdate=_utcnow,
+        server_default=func.now(),
+    )
+
+
 class FinanceIntegrationEvent(Base):
     """Journal d'idempotence des opérations API.
 
@@ -250,6 +354,126 @@ class FinanceSetting(Base):
     )
 
 
+class FinanceReceivable(Base):
+    """Créance à encaisser (client, assureur ou autre débiteur)."""
+
+    __tablename__ = "fin_receivables"
+    __table_args__ = (
+        CheckConstraint(
+            "receivable_type IN ('CLIENT', 'INSURER', 'OTHER')",
+            name="ck_fin_receivables_type",
+        ),
+        CheckConstraint(
+            "status IN ('OPEN', 'PARTIAL', 'PAID', 'CANCELLED')",
+            name="ck_fin_receivables_status",
+        ),
+        CheckConstraint("original_amount > 0", name="ck_fin_receivables_original_positive"),
+        CheckConstraint("collected_amount >= 0", name="ck_fin_receivables_collected_positive"),
+        CheckConstraint(
+            "written_off_amount >= 0", name="ck_fin_receivables_written_off_positive"
+        ),
+        CheckConstraint(
+            "collected_amount + written_off_amount <= original_amount",
+            name="ck_fin_receivables_within_original",
+        ),
+        CheckConstraint(
+            "outstanding_amount = original_amount - collected_amount - written_off_amount",
+            name="ck_fin_receivables_outstanding_formula",
+        ),
+        UniqueConstraint(
+            "source_module", "external_ref", name="uq_fin_receivables_external_ref"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    receivable_type: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    debtor_kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    debtor_external_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    debtor_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    debtor_phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    reference: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source_module: Mapped[Optional[str]] = mapped_column(String(40), nullable=True, index=True)
+    external_ref: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    original_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    collected_amount: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    written_off_amount: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    outstanding_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    issue_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="OPEN", index=True)
+    account_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        onupdate=_utcnow,
+        server_default=func.now(),
+    )
+
+
+class FinanceReceivableCollection(Base):
+    """Encaissement (partiel ou total) ou abandon d'une créance."""
+
+    __tablename__ = "fin_receivable_collections"
+    __table_args__ = (
+        CheckConstraint("amount >= 0", name="ck_fin_collections_amount_positive"),
+        CheckConstraint(
+            "write_off_amount >= 0", name="ck_fin_collections_write_off_positive"
+        ),
+        CheckConstraint(
+            "amount + write_off_amount > 0", name="ck_fin_collections_not_empty"
+        ),
+        CheckConstraint(
+            "method IN ('CASH', 'BANK', 'MOBILE_MONEY', 'CARD', 'OTHER', 'WRITE_OFF')",
+            name="ck_fin_collections_method",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    receivable_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("fin_receivables.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    wallet_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("fin_wallets.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
+    amount: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    write_off_amount: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    collection_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    method: Mapped[str] = mapped_column(String(20), nullable=False, default="CASH")
+    reference: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    transaction_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("fin_transactions.id", ondelete="RESTRICT"),
+        nullable=False,
+        unique=True,
+    )
+    idempotency_key: Mapped[Optional[str]] = mapped_column(
+        String(160), unique=True, nullable=True
+    )
+    created_by_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_by_name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
+    )
+
+
 class FinanceActivityLog(Base):
     """Piste d'audit fonctionnelle du module (qui a fait quoi)."""
 
@@ -270,7 +494,11 @@ class FinanceActivityLog(Base):
 
 __all__ = [
     "FinanceActivityLog",
+    "FinanceCategory",
+    "FinanceExpense",
     "FinanceIntegrationEvent",
+    "FinanceReceivable",
+    "FinanceReceivableCollection",
     "FinanceSetting",
     "FinanceTransaction",
     "FinanceTransactionLine",

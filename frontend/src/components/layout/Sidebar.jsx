@@ -23,7 +23,11 @@ import { cn } from '@/lib/utils'
 import { cashNavigation } from '@/features/cash'
 import { catalogNavigation } from '@/features/catalog'
 import { customersNavigation } from '@/features/customers'
-import { financeNavigation } from '@/features/finance'
+import {
+  financeExpensesNavigation,
+  financeNavigation,
+  financeReceivablesNavigation,
+} from '@/features/finance'
 import { salesNavigation } from '@/features/sales'
 
 function Sidebar({ mobileOpen = false, onClose }) {
@@ -39,6 +43,8 @@ function Sidebar({ mobileOpen = false, onClose }) {
     customersNavigation,
     cashNavigation,
     financeNavigation,
+    financeReceivablesNavigation,
+    financeExpensesNavigation,
     { name: 'Commandes', href: '/manager/orders', icon: ClipboardList, roles: ['seller'] },
 { name: 'Assurances', href: '/insurance', icon: Shield, roles: ['admin', 'manager', 'seller'] },
 { name: 'Ordonnances', href: '/prescriptions', icon: FileText, roles: ['admin', 'manager', 'seller'] },

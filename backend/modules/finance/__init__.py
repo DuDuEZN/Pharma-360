@@ -4,27 +4,43 @@ Les autres domaines du monolithe ne doivent importer que ce point d'entrée :
 ``router`` (contrat HTTP), ``services`` (cas d'usage) et ``schemas``.
 """
 
-from .router import router
+from fastapi import APIRouter
+
+from .router import router as core_router
+from .receivables_router import router as receivables_router
+from .expenses_router import router as expenses_router
 from . import models, schemas
 from .services import (
+    CategoryService,
+    ExpenseService,
     FinanceConflict,
     FinanceError,
     FinanceNotFound,
     FinanceValidation,
     LedgerService,
+    ReceivableService,
     TransferService,
     WalletService,
 )
+
+# Agrégateur du module : chaque sous-routeur porte déjà son préfixe /finance.
+router = APIRouter()
+router.include_router(core_router)
+router.include_router(receivables_router)
+router.include_router(expenses_router)
 
 __all__ = [
     "router",
     "models",
     "schemas",
+    "CategoryService",
+    "ExpenseService",
     "FinanceError",
     "FinanceConflict",
     "FinanceNotFound",
     "FinanceValidation",
     "LedgerService",
+    "ReceivableService",
     "TransferService",
     "WalletService",
 ]

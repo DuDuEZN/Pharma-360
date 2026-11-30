@@ -42,6 +42,60 @@ export const financeApi = {
   cancelTransfer(id, payload = {}) {
     return api.post(`/finance/transfers/${id}/cancel`, payload)
   },
+
+  // --- Créances ---
+  listReceivables(params) {
+    return api.get('/finance/receivables', { params })
+  },
+  getReceivable(id) {
+    return api.get(`/finance/receivables/${id}`)
+  },
+  createReceivable(payload) {
+    return api.post('/finance/receivables', payload)
+  },
+  updateReceivable(id, payload) {
+    return api.patch(`/finance/receivables/${id}`, payload)
+  },
+  collectReceivable(id, payload) {
+    return api.post(`/finance/receivables/${id}/collections`, payload)
+  },
+  listReceivableCollections(id, params) {
+    return api.get(`/finance/receivables/${id}/collections`, { params })
+  },
+  writeOffReceivable(id, payload) {
+    return api.post(`/finance/receivables/${id}/write-off`, payload)
+  },
+  cancelReceivable(id, payload = {}) {
+    return api.post(`/finance/receivables/${id}/cancel`, payload)
+  },
+
+  // --- Catégories ---
+  listCategories(params) {
+    return api.get('/finance/categories', { params })
+  },
+  createCategory(payload) {
+    return api.post('/finance/categories', payload)
+  },
+  updateCategory(id, payload) {
+    return api.patch(`/finance/categories/${id}`, payload)
+  },
+  deleteCategory(id) {
+    return api.delete(`/finance/categories/${id}`)
+  },
+
+  // --- Dépenses courantes ---
+  listExpenses(params) {
+    return api.get('/finance/expenses', { params })
+  },
+  getExpense(id) {
+    return api.get(`/finance/expenses/${id}`)
+  },
+  createExpense(payload) {
+    return api.post('/finance/expenses', payload)
+  },
+  reverseExpense(id, payload = {}) {
+    return api.post(`/finance/expenses/${id}/reverse`, payload)
+  },
 }
 
 export default financeApi

@@ -22,6 +22,9 @@ TRANSACTION_TRANSFER = "TRANSFER"
 TRANSACTION_ADJUSTMENT = "ADJUSTMENT"
 TRANSACTION_OPENING = "OPENING"
 TRANSACTION_REVERSAL = "REVERSAL"
+TRANSACTION_RECEIVABLE_COLLECTION = "RECEIVABLE_COLLECTION"
+TRANSACTION_RECEIVABLE_WRITE_OFF = "RECEIVABLE_WRITE_OFF"
+TRANSACTION_EXPENSE = "EXPENSE"
 
 # Nature des comptes internes d'une ligne de journal. Seul WALLET porte un
 # portefeuille ; les autres natures permettent d'équilibrer la partie double
@@ -46,6 +49,52 @@ TRANSFER_CANCELLED = "CANCELLED"
 # Compte d'ajustement par défaut (capital d'exploitation / corrections).
 DEFAULT_ADJUSTMENT_ACCOUNT = "999000"
 DEFAULT_TRANSFER_FEE_ACCOUNT = "627000"
+DEFAULT_WRITE_OFF_ACCOUNT = "659000"
+
+# Créances.
+RECEIVABLE_TYPES = ("CLIENT", "INSURER", "OTHER")
+RECEIVABLE_STATUS_OPEN = "OPEN"
+RECEIVABLE_STATUS_PARTIAL = "PARTIAL"
+RECEIVABLE_STATUS_PAID = "PAID"
+RECEIVABLE_STATUS_CANCELLED = "CANCELLED"
+RECEIVABLE_STATUSES = (
+    RECEIVABLE_STATUS_OPEN,
+    RECEIVABLE_STATUS_PARTIAL,
+    RECEIVABLE_STATUS_PAID,
+    RECEIVABLE_STATUS_CANCELLED,
+)
+DEFAULT_RECEIVABLE_ACCOUNTS = {
+    "CLIENT": "411000",
+    "INSURER": "411100",
+    "OTHER": "411900",
+}
+
+# Moyens d'encaissement (libellés gérant côté frontend).
+PAYMENT_METHODS = ("CASH", "BANK", "MOBILE_MONEY", "CARD", "OTHER", "WRITE_OFF")
+
+# Catégories et dépenses courantes.
+CATEGORY_TYPES = ("EXPENSE", "INCOME")
+EXPENSE_STATUS_POSTED = "POSTED"
+EXPENSE_STATUS_REVERSED = "REVERSED"
+EXPENSE_STATUSES = (EXPENSE_STATUS_POSTED, EXPENSE_STATUS_REVERSED)
+EXPENSE_PAYMENT_METHODS = ("CASH", "BANK", "MOBILE_MONEY", "CARD", "OTHER")
+# Compte générique de charges, surchargeable par catégorie ou par dépense.
+DEFAULT_EXPENSE_ACCOUNT = "600000"
+
+# Catégories proposées à la création d'une base (codes comptables vides).
+DEFAULT_EXPENSE_CATEGORIES = (
+    "Loyer",
+    "Électricité et eau",
+    "Transport et carburant",
+    "Fournitures de bureau",
+    "Entretien et réparation",
+    "Salaires et primes",
+    "Téléphone et internet",
+    "Publicité et communication",
+    "Frais bancaires",
+    "Impôts et taxes",
+    "Divers",
+)
 
 # Rôles autorisés à consulter / manipuler le module.
 FINANCE_ROLES = ("admin", "manager")

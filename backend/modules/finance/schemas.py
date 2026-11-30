@@ -159,3 +159,227 @@ class TransferListOut(BaseModel):
 
 class TransferCancelIn(BaseModel):
     reason: str = Field(default="Annulation de transfert", max_length=500)
+
+
+# ----------------------------------------------------------------- receivables
+ReceivableType = Literal["CLIENT", "INSURER", "OTHER"]
+ReceivableStatus = Literal["OPEN", "PARTIAL", "PAID", "CANCELLED"]
+PaymentMethod = Literal["CASH", "BANK", "MOBILE_MONEY", "CARD", "OTHER"]
+
+
+class DebtorIn(BaseModel):
+    kind: Optional[ReceivableType] = None
+    external_id: Optional[int] = Field(default=None, ge=0)
+    name: str = Field(min_length=1, max_length=200)
+    phone: Optional[str] = Field(default=None, max_length=50)
+
+
+class ReceivableCreate(BaseModel):
+    receivable_type: ReceivableType
+    debtor: DebtorIn
+    reference: Optional[str] = Field(default=None, max_length=120)
+    description: Optional[str] = None
+    original_amount: Decimal = PositiveMoney
+    issue_date: date = Field(default_factory=_today)
+    due_date: Optional[date] = None
+    account_code: Optional[str] = Field(default=None, max_length=20)
+    notes: Optional[str] = None
+    idempotency_key: Optional[str] = Field(default=None, max_length=160)
+
+    @model_validator(mode="after")
+    def _due_after_issue(self):
+        if self.due_date is not None and self.due_date < self.issue_date:
+            raise ValueError("La date d'échéance ne peut pas précéder la date d'émission.")
+        return self
+
+
+class ReceivableUpdate(BaseModel):
+    debtor_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    debtor_phone: Optional[str] = Field(default=None, max_length=50)
+    reference: Optional[str] = Field(default=None, max_length=120)
+    description: Optional[str] = None
+    due_date: Optional[date] = None
+    account_code: Optional[str] = Field(default=None, max_length=20)
+    notes: Optional[str] = None
+
+
+class ReceivableOut(BaseModel):
+    id: int
+    receivable_type: str
+    debtor_kind: str
+    debtor_external_id: Optional[int] = None
+    debtor_name: str
+    debtor_phone: Optional[str] = None
+    reference: Optional[str] = None
+    description: Optional[str] = None
+    source_module: Optional[str] = None
+    external_ref: Optional[str] = None
+    original_amount: float
+    collected_amount: float
+    written_off_amount: float
+    outstanding_amount: float
+    issue_date: date
+    due_date: Optional[date] = None
+    status: str
+    account_code: Optional[str] = None
+    notes: Optional[str] = None
+    is_overdue: bool = False
+    days_overdue: int = 0
+    created_at: datetime
+    updated_at: datetime
+    duplicate: bool = False
+    updated: bool = False
+
+
+class ReceivableSummaryOut(BaseModel):
+    outstanding: float = 0
+    overdue: float = 0
+    count: int = 0
+    by_type: dict[str, float] = Field(default_factory=dict)
+
+
+class ReceivableListOut(BaseModel):
+    receivables: list[ReceivableOut]
+    total: int
+    summary: ReceivableSummaryOut
+
+
+class CollectionCreate(BaseModel):
+    wallet_id: Optional[int] = Field(default=None, gt=0)
+    amount: Decimal = PositiveMoney
+    write_off_amount: Decimal = Field(
+        default=Decimal("0.00"), ge=0, max_digits=14, decimal_places=2
+    )
+    collection_date: date = Field(default_factory=_today)
+    method: PaymentMethod = "CASH"
+    reference: Optional[str] = Field(default=None, max_length=120)
+    notes: Optional[str] = None
+    idempotency_key: Optional[str] = Field(default=None, max_length=160)
+
+
+class CollectionOut(BaseModel):
+    id: int
+    receivable_id: int
+    wallet_id: Optional[int] = None
+    amount: float
+    write_off_amount: float
+    collection_date: date
+    method: str
+    reference: Optional[str] = None
+    notes: Optional[str] = None
+    transaction_id: int
+    created_at: datetime
+    duplicate: bool = False
+
+
+class CollectionListOut(BaseModel):
+    collections: list[CollectionOut]
+    total: int
+
+
+class ReceivableWriteOffIn(BaseModel):
+    amount: Decimal = PositiveMoney
+    reason: str = Field(min_length=3, max_length=500)
+    write_off_date: date = Field(default_factory=_today)
+    idempotency_key: Optional[str] = Field(default=None, max_length=160)
+
+
+class ReceivableCancelIn(BaseModel):
+    reason: str = Field(default="Annulation de créance", max_length=500)
+
+
+class ReceivableIntegrationIn(ReceivableCreate):
+    source_module: str = Field(min_length=1, max_length=40)
+    external_ref: str = Field(min_length=1, max_length=120)
+
+
+# ------------------------------------------------------- catégories & dépenses
+CategoryType = Literal["EXPENSE", "INCOME"]
+ExpenseStatus = Literal["POSTED", "REVERSED"]
+
+
+class CategoryCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    category_type: CategoryType = "EXPENSE"
+    account_code: Optional[str] = Field(default=None, max_length=20)
+    description: Optional[str] = None
+    is_active: bool = True
+
+
+class CategoryUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    category_type: Optional[CategoryType] = None
+    account_code: Optional[str] = Field(default=None, max_length=20)
+    description: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class CategoryOut(BaseModel):
+    id: int
+    name: str
+    category_type: str
+    account_code: Optional[str] = None
+    description: Optional[str] = None
+    is_active: bool
+    is_system: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class CategoryListOut(BaseModel):
+    categories: list[CategoryOut]
+    total: int
+
+
+class ExpenseCreate(BaseModel):
+    category_id: int = Field(gt=0)
+    wallet_id: int = Field(gt=0)
+    amount: Decimal = PositiveMoney
+    expense_date: date = Field(default_factory=_today)
+    beneficiary: Optional[str] = Field(default=None, max_length=200)
+    payment_method: PaymentMethod = "CASH"
+    reference: Optional[str] = Field(default=None, max_length=120)
+    description: Optional[str] = None
+    justification: Optional[str] = None
+    attachment_url: Optional[str] = None
+    account_code: Optional[str] = Field(default=None, max_length=20)
+    idempotency_key: Optional[str] = Field(default=None, max_length=160)
+
+
+class ExpenseOut(BaseModel):
+    id: int
+    category_id: int
+    category_name: Optional[str] = None
+    wallet_id: int
+    wallet_name: Optional[str] = None
+    amount: float
+    expense_date: date
+    beneficiary: Optional[str] = None
+    payment_method: str
+    reference: Optional[str] = None
+    description: Optional[str] = None
+    justification: Optional[str] = None
+    attachment_url: Optional[str] = None
+    account_code: Optional[str] = None
+    status: str
+    transaction_id: int
+    reversal_transaction_id: Optional[int] = None
+    created_at: datetime
+    duplicate: bool = False
+
+
+class ExpenseSummaryOut(BaseModel):
+    total: float = 0
+    count: int = 0
+    by_category: dict[str, float] = Field(default_factory=dict)
+
+
+class ExpenseListOut(BaseModel):
+    expenses: list[ExpenseOut]
+    total: int
+    summary: ExpenseSummaryOut
+
+
+class ExpenseReverseIn(BaseModel):
+    reason: str = Field(default="Annulation de dépense", max_length=500)
+

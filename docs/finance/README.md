@@ -138,6 +138,10 @@ base existante. L'appliquer explicitement :
 ```bash
 docker exec -i pharma360-db-prod psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
   < scripts/migrations/008_finance.sql
+docker exec -i pharma360-db-prod psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  < scripts/migrations/009_finance_receivables.sql
+docker exec -i pharma360-db-prod psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  < scripts/migrations/010_finance_expenses.sql
 ```
 
 Puis redémarrer le backend. Vérification :
@@ -156,3 +160,146 @@ Couverture brique 0/1 : module enregistré, health, contrôle de rôle, créatio
 de portefeuille, doublon, ajustement idempotent, solde négatif refusé,
 transfert atomique avec frais, solde insuffisant, rejeu idempotent, conflit de
 payload, contre-passation et filtres du journal.
+
+## Brique 2 — créances et encaissements
+
+### Modèle
+
+| Table | Rôle |
+|---|---|
+| `fin_receivables` | Créance `CLIENT` / `INSURER` / `OTHER`, montants et statut |
+| `fin_receivable_collections` | Encaissements partiels, retenues et abandons |
+
+Statuts : `OPEN` → `PARTIAL` → `PAID` (ou `CANCELLED` si aucun encaissement).
+Invariant :
+
+```text
+outstanding = original − collected − written_off
+0 ≤ collected + written_off ≤ original
+```
+
+### Endpoints
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| `GET` | `/finance/receivables` | Liste filtrable + synthèse |
+| `POST` | `/finance/receivables` | Saisie manuelle |
+| `GET` | `/finance/receivables/{id}` | Détail |
+| `PATCH` | `/finance/receivables/{id}` | Modifier les métadonnées |
+| `GET` | `/finance/receivables/{id}/collections` | Historique |
+| `POST` | `/finance/receivables/{id}/collections` | Encaissement total/partiel |
+| `POST` | `/finance/receivables/{id}/write-off` | Abandon de tout ou partie |
+| `POST` | `/finance/receivables/{id}/cancel` | Annulation sans encaissement |
+| `POST` | `/finance/integrations/receivable` | Réception idempotente du monolithe |
+
+Filtres de liste : `receivable_type`, `status`, `overdue`, `debtor_external_id`,
+`source_module`, `from`, `to`, `search`.
+
+### Encaissement partiel avec retenue
+
+```http
+POST /api/v1/finance/receivables/31/collections
+{
+  "wallet_id": 1,
+  "amount": 200000,
+  "write_off_amount": 5000,
+  "collection_date": "2026-12-01",
+  "method": "BANK",
+  "reference": "VIR-8891",
+  "notes": "Retenue 2 % appliquée par l'assureur"
+}
+```
+
+Écriture interne :
+
+```text
+Portefeuille    IN  200 000
+Créance         OUT 205 000
+Retenue (659)   IN    5 000
+```
+
+### Intégration monolithe
+
+```http
+POST /api/v1/finance/integrations/receivable
+{
+  "idempotency_key": "receivable:insurance:ASSUR-2026-11-001",
+  "source_module": "insurance",
+  "external_ref": "ASSUR-2026-11-001",
+  "receivable_type": "INSURER",
+  "debtor": { "kind": "INSURER", "external_id": 5, "name": "Mutuelle Z" },
+  "reference": "Bordereau 2026-11",
+  "original_amount": 250000,
+  "issue_date": "2026-11-15",
+  "due_date": "2026-12-15"
+}
+```
+
+Upsert par `(source_module, external_ref)` : une correction de montant met à
+jour le reste à encaisser **sans jamais réinitialiser** les encaissements déjà
+enregistrés. Si le nouveau montant est inférieur aux encaissements, `409`.
+
+Tests : `python -m pytest backend/tests/test_finance_receivables.py -q`
+
+## Brique 3 — catégories et dépenses courantes
+
+### Modèle
+
+| Table | Rôle |
+|---|---|
+| `fin_categories` | Catégories personnalisables (`EXPENSE` / `INCOME`) |
+| `fin_expenses` | Dépenses payées depuis un portefeuille |
+
+Une catégorie porte un `account_code` **optionnel** : le gérant n'en voit pas
+la complexité, mais l'expert-comptable peut le renseigner pour l'export. Les
+catégories proposées au démarrage (`Loyer`, `Transport`, `Salaires`...) sont
+protégées contre la suppression ; elles peuvent être désactivées.
+
+Une dépense est toujours rattachée à une catégorie active et à un portefeuille
+actif. Son écriture interne débite le portefeuille et crédite la charge :
+
+```text
+Portefeuille        OUT  25 000
+Charge (600/622...) IN   25 000
+```
+
+### Endpoints
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| `GET` | `/finance/categories` | Lister (`category_type`, `include_inactive`, `search`) |
+| `POST` | `/finance/categories` | Créer une catégorie personnalisée |
+| `PATCH` | `/finance/categories/{id}` | Renommer, coder ou désactiver |
+| `DELETE` | `/finance/categories/{id}` | Supprimer une catégorie inutilisée |
+| `GET` | `/finance/expenses` | Liste filtrable + synthèse |
+| `POST` | `/finance/expenses` | Enregistrer une dépense |
+| `GET` | `/finance/expenses/{id}` | Détail |
+| `POST` | `/finance/expenses/{id}/reverse` | Contre-passation |
+
+Filtres de dépenses : `from`, `to`, `wallet_id`, `category_id`, `status`,
+`search`. La synthèse ne compte par défaut que les dépenses `POSTED`.
+
+### Exemple
+
+```http
+POST /api/v1/finance/expenses
+{
+  "wallet_id": 1,
+  "category_id": 3,
+  "amount": 25000,
+  "expense_date": "2026-11-10",
+  "beneficiary": "Propriétaire",
+  "payment_method": "CASH",
+  "reference": "LOY-11",
+  "description": "Loyer du mois de novembre",
+  "justification": "Quittance n° 118",
+  "idempotency_key": "expense:2026-11:loyer"
+}
+```
+
+Un solde insuffisant renvoie `409 insufficient_funds` ; la contre-passation
+recrédite le portefeuille et passe la dépense en `REVERSED`.
+
+Tests : `python -m pytest backend/tests/test_finance_expenses.py -q`
+
+

@@ -7,17 +7,17 @@ traduites en ``HTTPException`` au niveau du routeur.
 
 from __future__ import annotations
 
-import os
 from datetime import date
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.database import get_db
 from ...core.security import get_current_user
 from ...models.user import User
-from .constants import DEFAULT_CURRENCY, FINANCE_ROLES, MODULE_VERSION
+from .constants import DEFAULT_CURRENCY, MODULE_VERSION
+from .deps import finance_error_to_http, module_enabled, require_finance
 from .schemas import (
     FinanceHealthOut,
     TransferCancelIn,
@@ -42,32 +42,6 @@ from .services import (
 router = APIRouter(prefix="/finance", tags=["finance"])
 
 
-async def require_finance(
-    current_user: User = Depends(get_current_user),
-) -> User:
-    """Accès réservé aux gérants et administrateurs."""
-    if getattr(current_user, "role", None) not in FINANCE_ROLES:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Accès réservé aux gérants et administrateurs.",
-        )
-    return current_user
-
-
-def _http_error(exc: FinanceError) -> HTTPException:
-    return HTTPException(
-        status_code=exc.status_code,
-        detail={"code": exc.code, "message": exc.message},
-    )
-
-
-def _module_enabled() -> bool:
-    raw = os.getenv("MODULE_FINANCE_ENABLED")
-    if raw is None:
-        return True
-    return raw.strip().lower() not in {"0", "false", "no", "off", "disabled"}
-
-
 # --------------------------------------------------------------------- health
 @router.get(
     "/health",
@@ -78,7 +52,7 @@ def _module_enabled() -> bool:
 async def finance_health() -> FinanceHealthOut:
     return FinanceHealthOut(
         version=MODULE_VERSION,
-        enabled=_module_enabled(),
+        enabled=module_enabled(),
         currency=DEFAULT_CURRENCY,
     )
 
@@ -116,7 +90,7 @@ async def create_wallet(
     try:
         wallet = await WalletService.create(db, payload, actor=current_user)
     except FinanceError as exc:
-        raise _http_error(exc) from exc
+        raise finance_error_to_http(exc) from exc
     return WalletOut.model_validate(wallet)
 
 
@@ -133,7 +107,7 @@ async def get_wallet(
     try:
         wallet = await WalletService.get(db, wallet_id)
     except FinanceError as exc:
-        raise _http_error(exc) from exc
+        raise finance_error_to_http(exc) from exc
     return WalletOut.model_validate(wallet)
 
 
@@ -151,7 +125,7 @@ async def update_wallet(
     try:
         wallet = await WalletService.update(db, wallet_id, payload, actor=current_user)
     except FinanceError as exc:
-        raise _http_error(exc) from exc
+        raise finance_error_to_http(exc) from exc
     return WalletOut.model_validate(wallet)
 
 
@@ -180,7 +154,7 @@ async def list_wallet_movements(
             offset=offset,
         )
     except FinanceError as exc:
-        raise _http_error(exc) from exc
+        raise finance_error_to_http(exc) from exc
     return WalletMovementListOut(
         movements=movements,
         total=total,
@@ -216,7 +190,7 @@ async def adjust_wallet(
         balance = await LedgerService.wallet_ledger_net(db, wallet_id)
         new_balance = float((wallet.opening_balance + balance))
     except FinanceError as exc:
-        raise _http_error(exc) from exc
+        raise finance_error_to_http(exc) from exc
     if duplicate:
         response.status_code = status.HTTP_200_OK
     return WalletAdjustmentOut(
@@ -281,7 +255,7 @@ async def create_transfer(
             db, payload, actor=current_user
         )
     except FinanceError as exc:
-        raise _http_error(exc) from exc
+        raise finance_error_to_http(exc) from exc
 
     data = TransferService._to_dict(transfer)
     # Complète les noms de portefeuilles pour l'affichage gérant.
@@ -319,7 +293,7 @@ async def get_transfer(
             await WalletService.get(db, transfer.to_wallet_id)
         ).name
     except FinanceError as exc:
-        raise _http_error(exc) from exc
+        raise finance_error_to_http(exc) from exc
     return TransferOut(**data)
 
 
@@ -346,5 +320,5 @@ async def cancel_transfer(
             await WalletService.get(db, transfer.to_wallet_id)
         ).name
     except FinanceError as exc:
-        raise _http_error(exc) from exc
+        raise finance_error_to_http(exc) from exc
     return TransferOut(**data)
