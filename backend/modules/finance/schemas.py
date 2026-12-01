@@ -496,3 +496,104 @@ class SupplierInvoiceIntegrationIn(SupplierInvoiceCreate):
     source_module: str = Field(min_length=1, max_length=40)
     external_ref: str = Field(min_length=1, max_length=120)
 
+
+# ------------------------------------------------------------------------ ventes
+SalePaymentMethod = Literal[
+    "CASH", "BANK", "MOBILE_MONEY", "CARD", "OTHER", "CREDIT"
+]
+
+
+class FinanceSaleIn(BaseModel):
+    """Instantané d'une vente validée, transmis par le monolithe.
+
+    Tous les montants sont déjà calculés par la caisse : le module finance ne
+    recalcule ni le panier, ni le stock, ni la part assureur.
+    """
+
+    sale_external_id: int = Field(gt=0)
+    sale_number: str = Field(min_length=1, max_length=50)
+    sale_date: date = Field(default_factory=_today)
+    payment_method: SalePaymentMethod = "CASH"
+    payment_reference: Optional[str] = Field(default=None, max_length=120)
+    total_amount: Decimal = PositiveMoney
+    paid_amount: Decimal = Field(
+        default=Decimal("0.00"), ge=0, max_digits=14, decimal_places=2
+    )
+    client_credit_amount: Decimal = Field(
+        default=Decimal("0.00"), ge=0, max_digits=14, decimal_places=2
+    )
+    insurance_amount: Decimal = Field(
+        default=Decimal("0.00"), ge=0, max_digits=14, decimal_places=2
+    )
+    customer_external_id: Optional[int] = Field(default=None, ge=0)
+    customer_name: Optional[str] = Field(default=None, max_length=200)
+    customer_phone: Optional[str] = Field(default=None, max_length=50)
+    insurer_external_id: Optional[int] = Field(default=None, ge=0)
+    insurer_name: Optional[str] = Field(default=None, max_length=200)
+    source: Literal["LIVE", "BACKFILL"] = "LIVE"
+
+    @model_validator(mode="after")
+    def _amounts_match_total(self):
+        total = (self.total_amount or Decimal("0")).quantize(Decimal("0.01"))
+        parts = (
+            (self.paid_amount or Decimal("0"))
+            + (self.client_credit_amount or Decimal("0"))
+            + (self.insurance_amount or Decimal("0"))
+        ).quantize(Decimal("0.01"))
+        if total != parts:
+            raise ValueError(
+                "La part encaissée, le crédit client et la part assureur "
+                "doivent totaliser le montant de la vente."
+            )
+        if self.payment_method != "CREDIT" and self.paid_amount <= 0 and self.insurance_amount <= 0:
+            raise ValueError("Aucun montant à encaisser ni à mettre en créance.")
+        return self
+
+
+class FinanceSaleOut(BaseModel):
+    id: int
+    sale_external_id: int
+    sale_number: str
+    customer_external_id: Optional[int] = None
+    customer_name: Optional[str] = None
+    insurer_external_id: Optional[int] = None
+    insurer_name: Optional[str] = None
+    payment_method: str
+    payment_reference: Optional[str] = None
+    sale_date: date
+    total_amount: float
+    paid_amount: float
+    client_credit_amount: float
+    insurance_amount: float
+    wallet_id: Optional[int] = None
+    wallet_name: Optional[str] = None
+    receipt_transaction_id: Optional[int] = None
+    client_receivable_id: Optional[int] = None
+    insurer_receivable_id: Optional[int] = None
+    status: str
+    source: str
+    created_at: datetime
+    duplicate: bool = False
+
+
+class FinanceSaleSummaryOut(BaseModel):
+    total_sales: float = 0
+    total_received: float = 0
+    total_credit: float = 0
+    total_insurance: float = 0
+    count: int = 0
+
+
+class FinanceSaleListOut(BaseModel):
+    sales: list[FinanceSaleOut]
+    total: int
+    summary: FinanceSaleSummaryOut
+
+
+class SalesSyncOut(BaseModel):
+    scanned: int = 0
+    created: int = 0
+    already_present: int = 0
+    failed: int = 0
+    errors: list[str] = Field(default_factory=list)
+

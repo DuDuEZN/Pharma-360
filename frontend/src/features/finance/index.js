@@ -5,15 +5,30 @@
  * modules ne doivent pas importer les fichiers internes du module.
  */
 
-import { Banknote, FileText, LayoutDashboard, Receipt, Wallet } from 'lucide-react'
+import {
+  Banknote,
+  FileText,
+  LayoutDashboard,
+  Receipt,
+  ShoppingCart,
+  Wallet,
+} from 'lucide-react'
 
 import FinanceDashboardPage from './pages/FinanceDashboardPage'
+import FinanceSalesPage from './pages/FinanceSalesPage'
 import ReceivablesPage from './pages/ReceivablesPage'
 import ExpensesPage from './pages/ExpensesPage'
 import SupplierInvoicesPage from './pages/SupplierInvoicesPage'
 import financeApi from './api'
 
 const FINANCE_ROLES = ['admin', 'manager']
+
+export const financeSalesNavigation = {
+  name: 'Ventes',
+  href: '/finance/sales',
+  icon: ShoppingCart,
+  roles: FINANCE_ROLES,
+}
 
 export const financeReceivablesNavigation = {
   name: 'Crédits clients & assureurs',
@@ -52,6 +67,7 @@ export const financeNavigation = {
       icon: LayoutDashboard,
       roles: FINANCE_ROLES,
     },
+    financeSalesNavigation,
     financeReceivablesNavigation,
     financeExpensesNavigation,
     financeSupplierInvoicesNavigation,
@@ -64,6 +80,7 @@ export const financeModule = {
   navigation: financeNavigation,
   pages: {
     FinanceDashboardPage,
+    FinanceSalesPage,
     ReceivablesPage,
     ExpensesPage,
     SupplierInvoicesPage,
@@ -73,6 +90,7 @@ export const financeModule = {
 
 export {
   FinanceDashboardPage,
+  FinanceSalesPage,
   ReceivablesPage,
   ExpensesPage,
   SupplierInvoicesPage,

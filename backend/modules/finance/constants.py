@@ -27,6 +27,7 @@ TRANSACTION_RECEIVABLE_WRITE_OFF = "RECEIVABLE_WRITE_OFF"
 TRANSACTION_EXPENSE = "EXPENSE"
 TRANSACTION_SUPPLIER_INVOICE = "SUPPLIER_INVOICE"
 TRANSACTION_SUPPLIER_PAYMENT = "SUPPLIER_PAYMENT"
+TRANSACTION_SALES_RECEIPT = "SALES_RECEIPT"
 
 # Nature des comptes internes d'une ligne de journal. Seul WALLET porte un
 # portefeuille ; les autres natures permettent d'équilibrer la partie double
@@ -82,6 +83,25 @@ EXPENSE_STATUSES = (EXPENSE_STATUS_POSTED, EXPENSE_STATUS_REVERSED)
 EXPENSE_PAYMENT_METHODS = ("CASH", "BANK", "MOBILE_MONEY", "CARD", "OTHER")
 # Compte générique de charges, surchargeable par catégorie ou par dépense.
 DEFAULT_EXPENSE_ACCOUNT = "600000"
+
+# Ventes encaissées par la pharmacie.
+# La vente est saisie et validée par le monolithe ; le module finance reçoit
+# uniquement des montants finaux (part encaissée, part à crédit, part assureur).
+SALE_STATUS_POSTED = "POSTED"
+SALE_STATUS_REVERSED = "REVERSED"
+SALE_STATUSES = (SALE_STATUS_POSTED, SALE_STATUS_REVERSED)
+SALE_SOURCES = ("LIVE", "BACKFILL")
+SALE_PAYMENT_METHODS = (
+    "CASH",
+    "BANK",
+    "MOBILE_MONEY",
+    "CARD",
+    "OTHER",
+    "CREDIT",
+)
+# Compte de produits par défaut. Code générique OHADA, surchargeable plus tard
+# par les paramètres du module : il ne s'agit pas d'un modèle fiscal officiel.
+DEFAULT_SALES_ACCOUNT = "701000"
 
 # Catégories proposées à la création d'une base (codes comptables vides).
 DEFAULT_EXPENSE_CATEGORIES = (

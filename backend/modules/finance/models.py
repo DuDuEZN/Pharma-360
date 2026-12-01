@@ -593,6 +593,104 @@ class FinanceReceivableCollection(Base):
     )
 
 
+class FinanceSale(Base):
+    """Vente encaissée, reprise du monolithe pour le suivi de trésorerie.
+
+    Le module stocke les montants finaux validés par la caisse : part
+    effectivement encaissée, part laissée à crédit au client et part due par
+    l'assureur. Aucune clé étrangère ne pointe vers ``sales`` : l'identifiant
+    externe suffit et le module reste détachable.
+    """
+
+    __tablename__ = "fin_sales"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('POSTED', 'REVERSED')", name="ck_fin_sales_status"
+        ),
+        CheckConstraint(
+            "source IN ('LIVE', 'BACKFILL')", name="ck_fin_sales_source"
+        ),
+        CheckConstraint(
+            "payment_method IN ('CASH', 'BANK', 'MOBILE_MONEY', 'CARD', 'OTHER', 'CREDIT')",
+            name="ck_fin_sales_payment_method",
+        ),
+        CheckConstraint("total_amount > 0", name="ck_fin_sales_total_positive"),
+        CheckConstraint("paid_amount >= 0", name="ck_fin_sales_paid_positive"),
+        CheckConstraint(
+            "client_credit_amount >= 0", name="ck_fin_sales_credit_positive"
+        ),
+        CheckConstraint(
+            "insurance_amount >= 0", name="ck_fin_sales_insurance_positive"
+        ),
+        CheckConstraint(
+            "paid_amount + client_credit_amount + insurance_amount = total_amount",
+            name="ck_fin_sales_amounts_formula",
+        ),
+        UniqueConstraint("sale_external_id", name="uq_fin_sales_external_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    sale_external_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    sale_number: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    customer_external_id: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, index=True
+    )
+    customer_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    insurer_external_id: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, index=True
+    )
+    insurer_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    payment_method: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    payment_reference: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    sale_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    total_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    paid_amount: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    client_credit_amount: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    insurance_amount: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    wallet_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("fin_wallets.id", ondelete="SET NULL"), nullable=True
+    )
+    receipt_transaction_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("fin_transactions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    client_receivable_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("fin_receivables.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    insurer_receivable_id: Mapped[Optional[int]] = mapped_column(
+        Integer,
+        ForeignKey("fin_receivables.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="POSTED", index=True
+    )
+    source: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="LIVE", index=True
+    )
+    created_by_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_by_name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        onupdate=_utcnow,
+        server_default=func.now(),
+    )
+
+
 class FinanceActivityLog(Base):
     """Piste d'audit fonctionnelle du module (qui a fait quoi)."""
 
@@ -618,6 +716,7 @@ __all__ = [
     "FinanceIntegrationEvent",
     "FinanceReceivable",
     "FinanceReceivableCollection",
+    "FinanceSale",
     "FinanceSetting",
     "FinanceSupplierInvoice",
     "FinanceSupplierPayment",

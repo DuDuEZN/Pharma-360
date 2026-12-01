@@ -11,6 +11,7 @@ from .expenses import ExpenseService
 from .idempotency import IdempotencyService
 from .ledger import LedgerService, LedgerLine
 from .receivables import ReceivableService
+from .sales import SalesService
 from .supplier_invoices import SupplierInvoiceService
 from .transfers import TransferService
 from .wallets import WalletService
@@ -26,6 +27,7 @@ __all__ = [
     "LedgerLine",
     "LedgerService",
     "ReceivableService",
+    "SalesService",
     "SupplierInvoiceService",
     "TransferService",
     "WalletService",

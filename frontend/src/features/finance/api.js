@@ -69,6 +69,16 @@ export const financeApi = {
     return api.post(`/finance/receivables/${id}/cancel`, payload)
   },
 
+  // --- Ventes ---
+  listSales(params) {
+    return api.get('/finance/sales', { params })
+  },
+  syncSales() {
+    // Reprise des ventes payées : le point d'entrée vit dans le module ventes,
+    // qui connaît le modèle du monolithe. L'écran reste dans la gestion financière.
+    return api.post('/sales/finance-sync')
+  },
+
   // --- Catégories ---
   listCategories(params) {
     return api.get('/finance/categories', { params })

@@ -1349,6 +1349,13 @@ class SaleService:
                 db.add(movement)
 
         await db.flush()
+
+        # Alimente la trésorerie et les créances de la gestion financière.
+        # L'appel est isolé : un incident financier ne bloque jamais la caisse.
+        from .finance_bridge import record_sale_safely
+
+        await record_sale_safely(db, sale, actor=current_user, source="LIVE")
+
         await db.refresh(sale)
 
         return SalePaymentResponse(

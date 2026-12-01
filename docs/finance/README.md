@@ -29,11 +29,18 @@ backend/modules/finance/
 ├── models.py            # tables fin_*
 ├── schemas.py           # contrats Pydantic
 ├── router.py            # endpoints /api/v1/finance/*
+├── receivables_router.py
+├── expenses_router.py
+├── sales_router.py
+├── supplier_invoices_router.py
 └── services/
     ├── errors.py        # erreurs métier (le routeur traduit en HTTP)
     ├── idempotency.py   # clé unique + empreinte du payload
     ├── ledger.py        # journal équilibré, verrous, contre-passation
     ├── wallets.py       # portefeuilles, ajustements, journal
+    ├── receivables.py   # créances et encaissements
+    ├── expenses.py      # dépenses courantes
+    ├── sales.py         # ventes reçues du monolithe
     └── transfers.py     # transferts internes avec frais
 ```
 
@@ -144,6 +151,8 @@ docker exec -i pharma360-db-prod psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
   < scripts/migrations/010_finance_expenses.sql
 docker exec -i pharma360-db-prod psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
   < scripts/migrations/011_finance_supplier_invoices.sql
+docker exec -i pharma360-db-prod psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  < scripts/migrations/012_finance_sales.sql
 ```
 
 Puis redémarrer le backend. Vérification :
@@ -387,6 +396,73 @@ assureurs, dépenses courantes et factures fournisseurs. Aucun écran financier
 n'apparaît plus au premier niveau du menu.
 
 Tests : `python -m pytest backend/tests/test_finance_supplier_invoices.py -q`
+
+
+## Brique 5 — ventes, trésorerie et créances automatiques
+
+### Principe
+
+Chaque vente validée en caisse est transmise au module finance au moment du
+paiement (`SaleService.validate_payment`), y compris lors de la réconciliation
+d'un encaissement hors ligne. Le module reçoit un instantané de **montants
+finaux** : il ne recalcule ni le panier, ni la remise, ni la part assureur.
+
+| Table | Rôle |
+|---|---|
+| `fin_sales` | Une ligne par vente payée : total, encaissé, crédit client, part assureur |
+
+Invariant :
+
+```text
+paid_amount + client_credit_amount + insurance_amount = total_amount
+```
+
+Trois cas sont couverts :
+
+- **Vente comptant** : le portefeuille correspondant au moyen de paiement est
+  crédité (`WALLET IN` / produits `INCOME OUT`).
+- **Vente à crédit** : aucune entrée en trésorerie ; une créance `CLIENT` est
+  créée pour la part patient.
+- **Vente assurance** : la part patient est encaissée dans le portefeuille et
+  la part assureur devient une créance `INSURER`. Une vente assurance à crédit
+  crée les deux créances (client et assureur).
+
+Les portefeuilles sont choisis par type : `CASH` → caisse, `BANK`/`CARD` →
+banque, `MOBILE_MONEY` → Mobile Money, `OTHER` → autre. Si le portefeuille
+n'existe pas encore, il est créé automatiquement (« Caisse principale »,
+« Banque principale »...) pour ne jamais perdre un encaissement.
+
+L'enregistrement est idempotent sur l'identifiant de vente du monolithe : un
+rejeu ne double ni la recette, ni la créance.
+
+### Endpoints
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| `GET` | `/finance/sales` | Liste filtrable + synthèse (encaissé, crédit, assurance) |
+| `GET` | `/finance/sales/{id}` | Détail d'une vente suivie |
+| `POST` | `/sales/finance-sync` | Reprise des ventes payées existantes (gérant/admin) |
+
+Filtres de liste : `from`, `to`, `payment_method`, `status`, `source`
+(`LIVE` / `BACKFILL`), `search`.
+
+### Reprise des ventes existantes
+
+Après application des migrations, ouvrir **Gestion financière → Ventes** puis
+cliquer sur « Récupérer les ventes ». L'opération ne traite que les ventes
+`paid` absentes de `fin_sales` ; elle est rejouable sans double comptage.
+
+Exemple attendu sur un historique de 12 ventes :
+
+```text
+Total des ventes      23 217
+Déjà encaissé         16 141
+Crédits clients        4 154
+Part assureurs         2 922
+```
+
+Tests : `python -m pytest backend/tests/test_finance_sales.py -q`
+
 
 
 

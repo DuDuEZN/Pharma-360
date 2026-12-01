@@ -22,6 +22,8 @@ from ...models.offline_sale import OfflineSalePayment
 from ...models.patient import Employer
 from ...models.sale import Sale
 from ...models.user import User
+from ..finance.schemas import SalesSyncOut
+from .finance_bridge import sync_paid_sales
 from .schemas import (
     OfflinePaymentReconcileRequest,
     OfflinePaymentReconcileResponse,
@@ -139,6 +141,28 @@ async def quote_sale(
     current_user: User = Depends(get_current_user),
 ) -> QuoteResponse:
     return await SaleService.quote_sale(quote_data, db)
+
+
+@router.post(
+    "/finance-sync",
+    response_model=SalesSyncOut,
+    summary="Reprendre les ventes payées dans la gestion financière",
+    description=(
+        "Crée le suivi financier des ventes payées qui n'ont pas encore "
+        "alimenté la trésorerie ou les créances. Rejeu sans double comptage."
+    ),
+)
+async def sync_finance_sales(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> SalesSyncOut:
+    if current_user.role not in ("manager", "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Seuls le gérant et l'administrateur peuvent reprendre les ventes.",
+        )
+    result = await sync_paid_sales(db, actor=current_user)
+    return SalesSyncOut(**result)
 
 
 @router.get(
