@@ -29,7 +29,7 @@ import { InventoryPage } from '@/features/inventory'
 import { OrdersPage, OrderFormPage } from '@/features/orders'
 import { AdminReportsPage, ManagerReportsPage, ReportFormPage } from '@/features/reports'
 import { SalesPage } from '@/features/sales'
-import { FinanceDashboardPage, ReceivablesPage, ExpensesPage } from '@/features/finance'
+import { FinanceDashboardPage, ReceivablesPage, ExpensesPage, SupplierInvoicesPage } from '@/features/finance'
 import { InsurancePage, PrescriptionsPage, PreordersPage } from '@/features/insurance'
 
 // Admin Pages
@@ -138,6 +138,14 @@ function App() {
                         element={
                           <RoleRoute roles={['admin', 'manager']}>
                             <ExpensesPage />
+                          </RoleRoute>
+                        }
+                      />
+                      <Route
+                        path="/finance/supplier-invoices"
+                        element={
+                          <RoleRoute roles={['admin', 'manager']}>
+                            <SupplierInvoicesPage />
                           </RoleRoute>
                         }
                       />

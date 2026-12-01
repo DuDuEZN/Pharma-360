@@ -313,6 +313,125 @@ class FinanceExpense(Base):
     )
 
 
+class FinanceSupplierInvoice(Base):
+    """Facture fournisseur à payer (saisie manuelle ou intégration)."""
+
+    __tablename__ = "fin_supplier_invoices"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('OPEN', 'PARTIAL', 'PAID', 'CANCELLED')",
+            name="ck_fin_supplier_invoices_status",
+        ),
+        CheckConstraint(
+            "original_amount > 0", name="ck_fin_supplier_invoices_original_positive"
+        ),
+        CheckConstraint(
+            "paid_amount >= 0", name="ck_fin_supplier_invoices_paid_positive"
+        ),
+        CheckConstraint(
+            "paid_amount <= original_amount",
+            name="ck_fin_supplier_invoices_within_original",
+        ),
+        CheckConstraint(
+            "outstanding_amount = original_amount - paid_amount",
+            name="ck_fin_supplier_invoices_outstanding_formula",
+        ),
+        UniqueConstraint(
+            "source_module", "external_ref", name="uq_fin_supplier_invoices_external_ref"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    supplier_external_id: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, index=True
+    )
+    supplier_name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    supplier_phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    reference: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source_module: Mapped[Optional[str]] = mapped_column(
+        String(40), nullable=True, index=True
+    )
+    external_ref: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    original_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    paid_amount: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    outstanding_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    issue_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    due_date: Mapped[Optional[date]] = mapped_column(Date, nullable=True, index=True)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="OPEN", index=True
+    )
+    account_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    recognition_transaction_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("fin_transactions.id", ondelete="RESTRICT"),
+        nullable=False,
+        unique=True,
+    )
+    cancelled_transaction_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("fin_transactions.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utcnow,
+        onupdate=_utcnow,
+        server_default=func.now(),
+    )
+
+
+class FinanceSupplierPayment(Base):
+    """Paiement (partiel ou total) d'une facture fournisseur."""
+
+    __tablename__ = "fin_supplier_payments"
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="ck_fin_supplier_payments_amount_positive"),
+        CheckConstraint(
+            "method IN ('CASH', 'BANK', 'MOBILE_MONEY', 'CARD', 'OTHER')",
+            name="ck_fin_supplier_payments_method",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    invoice_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("fin_supplier_invoices.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    wallet_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("fin_wallets.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    payment_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    method: Mapped[str] = mapped_column(String(20), nullable=False, default="CASH")
+    reference: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    transaction_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("fin_transactions.id", ondelete="RESTRICT"),
+        nullable=False,
+        unique=True,
+    )
+    idempotency_key: Mapped[Optional[str]] = mapped_column(
+        String(160), unique=True, nullable=True
+    )
+    created_by_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_by_name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, server_default=func.now()
+    )
+
+
 class FinanceIntegrationEvent(Base):
     """Journal d'idempotence des opérations API.
 
@@ -500,6 +619,8 @@ __all__ = [
     "FinanceReceivable",
     "FinanceReceivableCollection",
     "FinanceSetting",
+    "FinanceSupplierInvoice",
+    "FinanceSupplierPayment",
     "FinanceTransaction",
     "FinanceTransactionLine",
     "FinanceTransfer",

@@ -5,41 +5,76 @@
  * modules ne doivent pas importer les fichiers internes du module.
  */
 
-import { Banknote, Receipt, Wallet } from 'lucide-react'
+import { Banknote, FileText, LayoutDashboard, Receipt, Wallet } from 'lucide-react'
 
 import FinanceDashboardPage from './pages/FinanceDashboardPage'
 import ReceivablesPage from './pages/ReceivablesPage'
 import ExpensesPage from './pages/ExpensesPage'
+import SupplierInvoicesPage from './pages/SupplierInvoicesPage'
 import financeApi from './api'
 
-export const financeNavigation = {
-  name: 'Gestion financière',
-  href: '/finance',
-  icon: Wallet,
-  roles: ['admin', 'manager'],
-}
+const FINANCE_ROLES = ['admin', 'manager']
 
 export const financeReceivablesNavigation = {
-  name: 'Créances',
+  name: 'Crédits clients & assureurs',
   href: '/finance/receivables',
   icon: Receipt,
-  roles: ['admin', 'manager'],
+  roles: FINANCE_ROLES,
 }
 
 export const financeExpensesNavigation = {
   name: 'Dépenses',
   href: '/finance/expenses',
   icon: Banknote,
-  roles: ['admin', 'manager'],
+  roles: FINANCE_ROLES,
+}
+
+export const financeSupplierInvoicesNavigation = {
+  name: 'Factures fournisseurs',
+  href: '/finance/supplier-invoices',
+  icon: FileText,
+  roles: FINANCE_ROLES,
+}
+
+/**
+ * Entrée unique de la sidebar : tous les écrans financiers sont des enfants de
+ * « Gestion financière » et ne polluent plus le menu principal.
+ */
+export const financeNavigation = {
+  name: 'Gestion financière',
+  href: '/finance',
+  icon: Wallet,
+  roles: FINANCE_ROLES,
+  children: [
+    {
+      name: "Vue d'ensemble",
+      href: '/finance',
+      icon: LayoutDashboard,
+      roles: FINANCE_ROLES,
+    },
+    financeReceivablesNavigation,
+    financeExpensesNavigation,
+    financeSupplierInvoicesNavigation,
+  ],
 }
 
 export const financeModule = {
   name: 'finance',
   licenseFeature: 'finance',
   navigation: financeNavigation,
-  pages: { FinanceDashboardPage, ReceivablesPage, ExpensesPage },
+  pages: {
+    FinanceDashboardPage,
+    ReceivablesPage,
+    ExpensesPage,
+    SupplierInvoicesPage,
+  },
   api: financeApi,
 }
 
-export { FinanceDashboardPage, ReceivablesPage, ExpensesPage }
+export {
+  FinanceDashboardPage,
+  ReceivablesPage,
+  ExpensesPage,
+  SupplierInvoicesPage,
+}
 export default financeModule

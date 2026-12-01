@@ -142,6 +142,8 @@ docker exec -i pharma360-db-prod psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
   < scripts/migrations/009_finance_receivables.sql
 docker exec -i pharma360-db-prod psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
   < scripts/migrations/010_finance_expenses.sql
+docker exec -i pharma360-db-prod psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  < scripts/migrations/011_finance_supplier_invoices.sql
 ```
 
 Puis redémarrer le backend. Vérification :
@@ -301,5 +303,90 @@ Un solde insuffisant renvoie `409 insufficient_funds` ; la contre-passation
 recrédite le portefeuille et passe la dépense en `REVERSED`.
 
 Tests : `python -m pytest backend/tests/test_finance_expenses.py -q`
+
+## Brique 4 — factures fournisseurs
+
+### Modèle
+
+| Table | Rôle |
+|---|---|
+| `fin_supplier_invoices` | Dette fournisseur : montant initial, payé, reste à payer |
+| `fin_supplier_payments` | Règlements partiels ou totaux depuis un portefeuille |
+
+Statuts : `OPEN` → `PARTIAL` → `PAID` (ou `CANCELLED` si aucun paiement).
+Invariant :
+
+```text
+outstanding_amount = original_amount − paid_amount
+0 ≤ paid_amount ≤ original_amount
+```
+
+La reconnaissance d'une facture crée la dette sans toucher à la trésorerie :
+
+```text
+Charge (600/622...) IN  100 000
+Dette fournisseur (401) OUT 100 000
+```
+
+Le paiement débite le portefeuille choisi :
+
+```text
+Portefeuille OUT  40 000
+Dette (401)   IN   40 000
+```
+
+Le surpaiement est refusé (`409 overpayment`). Une facture déjà partiellement
+payée ne peut pas être annulée : les paiements doivent d'abord être corrigés.
+L'annulation d'une facture non payée contre-passe uniquement la reconnaissance
+de dette (`CANCELLED`).
+
+### Endpoints
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| `GET` | `/finance/supplier-invoices` | Liste filtrable + synthèse |
+| `POST` | `/finance/supplier-invoices` | Saisie manuelle |
+| `GET` | `/finance/supplier-invoices/{id}` | Détail |
+| `PATCH` | `/finance/supplier-invoices/{id}` | Modifier les métadonnées |
+| `GET` | `/finance/supplier-invoices/{id}/payments` | Historique des paiements |
+| `POST` | `/finance/supplier-invoices/{id}/payments` | Paiement total/partiel |
+| `POST` | `/finance/supplier-invoices/{id}/cancel` | Annuler une facture non payée |
+| `POST` | `/finance/integrations/supplier-invoice` | Réception idempotente du monolithe |
+
+Filtres de liste : `status`, `overdue`, `supplier_external_id`,
+`source_module`, `from`, `to`, `search`. La synthèse ne compte que les
+factures `OPEN` et `PARTIAL`.
+
+### Intégration monolithe
+
+```http
+POST /api/v1/finance/integrations/supplier-invoice
+{
+  "idempotency_key": "supplier-invoice:purchases:PO-2026-77",
+  "source_module": "purchases",
+  "external_ref": "PO-2026-77",
+  "supplier_external_id": 12,
+  "supplier_name": "Laboratoire Z",
+  "reference": "FF-8891",
+  "original_amount": 200000,
+  "issue_date": "2026-11-03",
+  "due_date": "2026-12-03"
+}
+```
+
+Upsert par `(source_module, external_ref)`. Une correction de montant
+contre-passe l'ancienne reconnaissance puis en poste une nouvelle : les
+paiements déjà enregistrés sont conservés. Si le nouveau montant est inférieur
+au total déjà payé, `409 supplier_invoice_amount_below_paid`.
+
+### Interface gérant
+
+La sidebar regroupe désormais **tous** les écrans financiers sous l'entrée
+dépliable « Gestion financière » : vue d'ensemble, crédits clients et créances
+assureurs, dépenses courantes et factures fournisseurs. Aucun écran financier
+n'apparaît plus au premier niveau du menu.
+
+Tests : `python -m pytest backend/tests/test_finance_supplier_invoices.py -q`
+
 
 

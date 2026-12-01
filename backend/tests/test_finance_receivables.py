@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import date
 from decimal import Decimal
 from unittest.mock import Mock
 
@@ -407,7 +408,7 @@ def test_list_filters_and_summary(client):
     assert overdue["total"] == 1
     assert overdue["receivables"][0]["debtor_name"] == "Client Ancien"
     assert overdue["receivables"][0]["is_overdue"] is True
-    assert overdue["receivables"][0]["days_overdue"] == 29
+    assert overdue["receivables"][0]["days_overdue"] == (date.today() - date(2026, 11, 1)).days
 
     insurers = client.get(
         "/api/v1/finance/receivables", params={"receivable_type": "INSURER"}

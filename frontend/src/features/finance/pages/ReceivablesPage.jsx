@@ -11,7 +11,17 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import financeApi from '../api'
 
-const TYPE_LABELS = { CLIENT: 'Client', INSURER: 'Assureur', OTHER: 'Autre' }
+const TYPE_LABELS = {
+  CLIENT: 'Crédit client',
+  INSURER: 'Créance assureur',
+  OTHER: 'Autre',
+}
+const FAMILY_TABS = [
+  { value: '', label: 'Tout' },
+  { value: 'CLIENT', label: 'Crédits clients' },
+  { value: 'INSURER', label: 'Créances assureurs' },
+  { value: 'OTHER', label: 'Autres' },
+]
 const STATUS_LABELS = {
   OPEN: 'À encaisser',
   PARTIAL: 'Partiellement encaissé',
@@ -191,9 +201,11 @@ export default function ReceivablesPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm font-medium text-muted-foreground">Gestion financière</p>
-          <h1 className="text-2xl font-semibold tracking-tight">Créances à encaisser</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Crédits clients & créances assureurs
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Clients, assureurs et autres montants qui doivent rentrer en caisse.
+            Suivez l'argent que les clients et les assureurs doivent encore à la pharmacie.
           </p>
         </div>
         <div className="flex gap-2">
@@ -214,11 +226,29 @@ export default function ReceivablesPage() {
         </div>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card>
           <CardContent className="p-5">
             <p className="text-sm text-muted-foreground">Total à encaisser</p>
             <p className="mt-1 text-2xl font-semibold">{formatCurrency(summary.outstanding)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-5">
+            <p className="text-sm text-muted-foreground">Crédits clients</p>
+            <p className="mt-1 text-2xl font-semibold">{formatCurrency(byType.CLIENT || 0)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Ventes à crédit restant à recouvrer
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-5">
+            <p className="text-sm text-muted-foreground">Créances assureurs</p>
+            <p className="mt-1 text-2xl font-semibold">{formatCurrency(byType.INSURER || 0)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Montants dus par les assurances
+            </p>
           </CardContent>
         </Card>
         <Card>
@@ -231,19 +261,21 @@ export default function ReceivablesPage() {
             </p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-5">
-            <p className="text-sm text-muted-foreground">Répartition</p>
-            <div className="mt-2 space-y-1 text-sm">
-              {Object.entries(TYPE_LABELS).map(([key, label]) => (
-                <div key={key} className="flex justify-between gap-4">
-                  <span className="text-muted-foreground">{label}</span>
-                  <span className="font-medium">{formatCurrency(byType[key] || 0)}</span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {FAMILY_TABS.map((tab) => (
+          <Button
+            key={tab.value || 'all'}
+            size="sm"
+            variant={filters.type === tab.value ? 'default' : 'outline'}
+            onClick={() =>
+              setFilters((current) => ({ ...current, type: tab.value }))
+            }
+          >
+            {tab.label}
+          </Button>
+        ))}
       </div>
 
       <Card>

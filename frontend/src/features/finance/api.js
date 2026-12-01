@@ -96,6 +96,29 @@ export const financeApi = {
   reverseExpense(id, payload = {}) {
     return api.post(`/finance/expenses/${id}/reverse`, payload)
   },
+
+  // --- Factures fournisseurs ---
+  listSupplierInvoices(params) {
+    return api.get('/finance/supplier-invoices', { params })
+  },
+  getSupplierInvoice(id) {
+    return api.get(`/finance/supplier-invoices/${id}`)
+  },
+  createSupplierInvoice(payload) {
+    return api.post('/finance/supplier-invoices', payload)
+  },
+  updateSupplierInvoice(id, payload) {
+    return api.patch(`/finance/supplier-invoices/${id}`, payload)
+  },
+  listSupplierPayments(id, params) {
+    return api.get(`/finance/supplier-invoices/${id}/payments`, { params })
+  },
+  paySupplierInvoice(id, payload) {
+    return api.post(`/finance/supplier-invoices/${id}/payments`, payload)
+  },
+  cancelSupplierInvoice(id, payload = {}) {
+    return api.post(`/finance/supplier-invoices/${id}/cancel`, payload)
+  },
 }
 
 export default financeApi

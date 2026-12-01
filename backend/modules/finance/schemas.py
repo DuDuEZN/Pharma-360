@@ -383,3 +383,116 @@ class ExpenseListOut(BaseModel):
 class ExpenseReverseIn(BaseModel):
     reason: str = Field(default="Annulation de dépense", max_length=500)
 
+
+# ------------------------------------------------------ factures fournisseurs
+SupplierInvoiceStatus = Literal["OPEN", "PARTIAL", "PAID", "CANCELLED"]
+
+
+class SupplierInvoiceCreate(BaseModel):
+    supplier_external_id: Optional[int] = Field(default=None, ge=0)
+    supplier_name: str = Field(min_length=1, max_length=200)
+    supplier_phone: Optional[str] = Field(default=None, max_length=50)
+    reference: Optional[str] = Field(default=None, max_length=120)
+    description: Optional[str] = None
+    original_amount: Decimal = PositiveMoney
+    issue_date: date = Field(default_factory=_today)
+    due_date: Optional[date] = None
+    account_code: Optional[str] = Field(default=None, max_length=20)
+    notes: Optional[str] = None
+    idempotency_key: Optional[str] = Field(default=None, max_length=160)
+
+    @model_validator(mode="after")
+    def _due_after_issue(self):
+        if self.due_date is not None and self.due_date < self.issue_date:
+            raise ValueError("La date d'échéance ne peut pas précéder la date d'émission.")
+        return self
+
+
+class SupplierInvoiceUpdate(BaseModel):
+    supplier_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    supplier_phone: Optional[str] = Field(default=None, max_length=50)
+    reference: Optional[str] = Field(default=None, max_length=120)
+    description: Optional[str] = None
+    due_date: Optional[date] = None
+    account_code: Optional[str] = Field(default=None, max_length=20)
+    notes: Optional[str] = None
+
+
+class SupplierInvoiceOut(BaseModel):
+    id: int
+    supplier_external_id: Optional[int] = None
+    supplier_name: str
+    supplier_phone: Optional[str] = None
+    reference: Optional[str] = None
+    description: Optional[str] = None
+    source_module: Optional[str] = None
+    external_ref: Optional[str] = None
+    original_amount: float
+    paid_amount: float
+    outstanding_amount: float
+    issue_date: date
+    due_date: Optional[date] = None
+    status: str
+    account_code: Optional[str] = None
+    notes: Optional[str] = None
+    is_overdue: bool = False
+    days_overdue: int = 0
+    transaction_id: int
+    cancelled_transaction_id: Optional[int] = None
+    created_at: datetime
+    updated_at: datetime
+    duplicate: bool = False
+    updated: bool = False
+
+
+class SupplierInvoiceSummaryOut(BaseModel):
+    outstanding: float = 0
+    overdue: float = 0
+    count: int = 0
+    by_supplier: dict[str, float] = Field(default_factory=dict)
+
+
+class SupplierInvoiceListOut(BaseModel):
+    invoices: list[SupplierInvoiceOut]
+    total: int
+    summary: SupplierInvoiceSummaryOut
+
+
+class SupplierPaymentCreate(BaseModel):
+    wallet_id: int = Field(gt=0)
+    amount: Decimal = PositiveMoney
+    payment_date: date = Field(default_factory=_today)
+    method: PaymentMethod = "CASH"
+    reference: Optional[str] = Field(default=None, max_length=120)
+    notes: Optional[str] = None
+    idempotency_key: Optional[str] = Field(default=None, max_length=160)
+
+
+class SupplierPaymentOut(BaseModel):
+    id: int
+    invoice_id: int
+    wallet_id: int
+    wallet_name: Optional[str] = None
+    amount: float
+    payment_date: date
+    method: str
+    reference: Optional[str] = None
+    notes: Optional[str] = None
+    transaction_id: int
+    created_at: datetime
+    duplicate: bool = False
+
+
+class SupplierPaymentListOut(BaseModel):
+    payments: list[SupplierPaymentOut]
+    total: int
+
+
+class SupplierInvoiceCancelIn(BaseModel):
+    reason: str = Field(default="Annulation de facture fournisseur", max_length=500)
+
+
+class SupplierInvoiceIntegrationIn(SupplierInvoiceCreate):
+    source_module: str = Field(min_length=1, max_length=40)
+    external_ref: str = Field(min_length=1, max_length=120)
+
