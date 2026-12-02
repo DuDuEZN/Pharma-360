@@ -58,9 +58,18 @@ class ProductBase(BaseModel):
 
 # Product Create Schema
 class ProductCreate(ProductBase):
-    """Schema for creating a new product"""
+    """Schema for creating a new product.
 
-    pass
+    ``confirm_duplicate`` n'est pas stocké : il autorise explicitement la
+    création d'un produit dont le nom ressemble (ou est identique) à un
+    produit existant. Sans cet accord, l'API renvoie 409 avec les doublons
+    probables.
+    """
+
+    confirm_duplicate: bool = Field(
+        default=False,
+        description="Confirmer la création malgré un nom déjà présent",
+    )
 
 
 # Product Update Schema

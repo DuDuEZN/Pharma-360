@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge.jsx'
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/ui/Modal'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { formatCurrency, formatDate } from '@/lib/utils'
+import { scanUrl } from '@/lib/files'
 import financeApi from '../api'
 
 const METHOD_LABELS = {
@@ -60,6 +61,7 @@ const emptyInvoice = {
   due_date: '',
   account_code: '',
   notes: '',
+  attachment_url: '',
 }
 
 const emptyPayment = {
@@ -92,6 +94,7 @@ export default function SupplierInvoicesPage() {
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
   const [invoiceOpen, setInvoiceOpen] = useState(false)
+  const [attachmentUploading, setAttachmentUploading] = useState(false)
   const [paymentInvoice, setPaymentInvoice] = useState(null)
   const [invoiceForm, setInvoiceForm] = useState(emptyInvoice)
   const [paymentForm, setPaymentForm] = useState(emptyPayment)
@@ -150,6 +153,29 @@ export default function SupplierInvoicesPage() {
     setInvoiceOpen(true)
   }
 
+  const handleAttachmentChange = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setAttachmentUploading(true)
+    setError('')
+    try {
+      const response = await financeApi.uploadAttachment(file)
+      const path = response.data?.path
+      if (path) {
+        setInvoiceForm((form) => ({ ...form, attachment_url: path }))
+      }
+    } catch (err) {
+      setError(
+        err?.response?.data?.detail?.message ||
+          err?.response?.data?.detail ||
+          'Téléversement du justificatif impossible.'
+      )
+    } finally {
+      setAttachmentUploading(false)
+    }
+  }
+
   const submitInvoice = async (event) => {
     event.preventDefault()
     setIsSaving(true)
@@ -165,6 +191,7 @@ export default function SupplierInvoicesPage() {
         due_date: invoiceForm.due_date || undefined,
         account_code: invoiceForm.account_code || undefined,
         notes: invoiceForm.notes || undefined,
+        attachment_url: invoiceForm.attachment_url || undefined,
         idempotency_key: idempotencyKey('supplier-invoice'),
       })
       setInvoiceOpen(false)
@@ -445,6 +472,16 @@ export default function SupplierInvoicesPage() {
                           {invoice.description}
                         </p>
                       ) : null}
+                      {invoice.attachment_url ? (
+                        <a
+                          href={scanUrl(invoice.attachment_url)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-1 inline-block text-xs font-medium text-primary-600 underline-offset-2 hover:underline dark:text-primary-300"
+                        >
+                          Justificatif joint
+                        </a>
+                      ) : null}
                     </div>
                     <div className="flex flex-wrap items-center gap-4">
                       <div className="text-right">
@@ -623,6 +660,39 @@ export default function SupplierInvoicesPage() {
                   }))
                 }
               />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="invoice-attachment">Document justificatif (scan, photo ou PDF)</Label>
+              <Input
+                id="invoice-attachment"
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,.pdf"
+                onChange={handleAttachmentChange}
+                disabled={attachmentUploading}
+              />
+              {attachmentUploading && (
+                <p className="text-xs text-gray-500">Téléversement en cours…</p>
+              )}
+              {invoiceForm.attachment_url && (
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  <a
+                    href={scanUrl(invoiceForm.attachment_url)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium text-primary-600 underline-offset-2 hover:underline dark:text-primary-300"
+                  >
+                    Voir le justificatif joint
+                  </a>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setInvoiceForm((form) => ({ ...form, attachment_url: '' }))}
+                  >
+                    Retirer
+                  </Button>
+                </div>
+              )}
             </div>
           </ModalBody>
           <ModalFooter>

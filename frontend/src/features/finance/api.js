@@ -12,6 +12,15 @@ export const financeApi = {
     return api.get('/finance/health')
   },
 
+  /** Téléverse un justificatif (dépense ou facture fournisseur). */
+  uploadAttachment(file) {
+    const formData = new FormData()
+    formData.append('file', file)
+    return api.post('/finance/attachments', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+  },
+
   // --- Portefeuilles ---
   listWallets(params) {
     return api.get('/finance/wallets', { params })

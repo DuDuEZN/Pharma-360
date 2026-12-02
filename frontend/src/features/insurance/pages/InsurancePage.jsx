@@ -1,6 +1,6 @@
 ﻿import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Shield, Plus, FileText, Printer, Receipt } from 'lucide-react'
+import { Shield, Plus, Eye, FileText, Printer, Receipt, Trash2 } from 'lucide-react'
 import { useToast } from '@/components/common/Toast'
 import { SearchSelect } from '@/components/common'
 import { useAuth } from '@/hooks/useAuth'
@@ -74,6 +74,12 @@ export default function InsurancePage() {
   const [paymentForm, setPaymentForm] = useState({
     insurance_structure_id: '', amount: '', method: '', reference: '', notes: '',
   })
+  const [paymentAllocations, setPaymentAllocations] = useState([])
+
+  const [invoiceDetail, setInvoiceDetail] = useState(null)
+  const [invoiceDetailLoading, setInvoiceDetailLoading] = useState(false)
+  const [invoiceEdit, setInvoiceEdit] = useState({ due_date: '', notes: '' })
+  const [savingInvoice, setSavingInvoice] = useState(false)
 
   const showError = (error, fallback) => {
     addToast({
@@ -138,6 +144,11 @@ export default function InsurancePage() {
             structure_id: structureFilter || undefined,
           })
           setPayments(r.data?.items || [])
+          // Factures disponibles pour affecter le paiement au recouvrement.
+          const inv = await insuranceApi.listInvoices({
+            structure_id: structureFilter || undefined,
+          })
+          setInvoices(inv.data?.items || [])
           const s = await insuranceApi.listStructures()
           setStructures(s.data || [])
           break
@@ -237,17 +248,75 @@ export default function InsurancePage() {
 
   const recordPayment = async (event) => {
     event.preventDefault()
+    const allocations = paymentAllocations
+      .filter((row) => row.invoice_id && Number(row.amount) > 0)
+      .map((row) => ({ invoice_id: Number(row.invoice_id), amount: Number(row.amount) }))
     try {
       await insuranceApi.recordPayment({
         ...paymentForm,
         insurance_structure_id: Number(paymentForm.insurance_structure_id),
         amount: Number(paymentForm.amount),
+        allocations,
       })
       addToast({ type: 'success', title: 'Paiement enregistré' })
       setPaymentForm({ insurance_structure_id: '', amount: '', method: '', reference: '', notes: '' })
+      setPaymentAllocations([])
       load()
     } catch (error) {
       showError(error, 'Paiement impossible')
+    }
+  }
+
+  const addAllocationRow = () => {
+    setPaymentAllocations((rows) => [...rows, { invoice_id: '', amount: '' }])
+  }
+
+  const updateAllocationRow = (index, patch) => {
+    setPaymentAllocations((rows) =>
+      rows.map((row, rowIndex) => (rowIndex === index ? { ...row, ...patch } : row))
+    )
+  }
+
+  const removeAllocationRow = (index) => {
+    setPaymentAllocations((rows) => rows.filter((_, rowIndex) => rowIndex !== index))
+  }
+
+  const openInvoiceDetail = async (invoice) => {
+    setInvoiceDetailLoading(true)
+    try {
+      const response = await insuranceApi.getInvoice(invoice.id)
+      const data = response.data || {}
+      setInvoiceDetail(data)
+      setInvoiceEdit({ due_date: data.due_date || '', notes: data.notes || '' })
+    } catch (error) {
+      showError(error, 'Impossible de charger la facture')
+    } finally {
+      setInvoiceDetailLoading(false)
+    }
+  }
+
+  const refreshInvoiceDetail = async (invoiceId) => {
+    const response = await insuranceApi.getInvoice(invoiceId)
+    const data = response.data || {}
+    setInvoiceDetail(data)
+    setInvoiceEdit({ due_date: data.due_date || '', notes: data.notes || '' })
+  }
+
+  const saveInvoiceEdits = async () => {
+    if (!invoiceDetail) return
+    setSavingInvoice(true)
+    try {
+      await insuranceApi.updateInvoice(invoiceDetail.id, {
+        due_date: invoiceEdit.due_date || null,
+        notes: invoiceEdit.notes || null,
+      })
+      addToast({ type: 'success', title: 'Facture mise à jour' })
+      await refreshInvoiceDetail(invoiceDetail.id)
+      await load()
+    } catch (error) {
+      showError(error, 'Mise à jour impossible')
+    } finally {
+      setSavingInvoice(false)
     }
   }
 
@@ -272,8 +341,8 @@ export default function InsurancePage() {
         <h1>Pharma 360 — Facture ${data.invoice_number}</h1>
         <p>Assureur : ${data.structure_name || ''} · Période : ${data.period_start} → ${data.period_end}<br>
         Échéance : ${data.due_date || '-'} · Statut : ${data.status || ''}</p>
-        <table><thead><tr><th>Date</th><th>Assuré</th><th>Patient</th><th>Employeur</th><th>Police</th><th>Adhérent</th><th>Prescripteur</th><th>Total</th><th>Assureur</th><th>Client</th></tr></thead>
-        <tbody>${lines.map((l) => `<tr><td>${l.sale_date ? formatDate(l.sale_date) : ''}</td><td>${l.assured_name || ''}</td><td>${l.patient_name || ''}</td><td>${l.employer_name || ''}</td><td>${l.policy_number || ''}</td><td>${l.member_number || ''}</td><td>${l.prescriber_name || ''}</td><td>${formatCurrency(l.total_amount)}</td><td>${formatCurrency(l.insurance_amount)}</td><td>${formatCurrency(l.patient_amount)}</td></tr>`).join('')}</tbody></table>
+        <table><thead><tr><th>Ticket</th><th>Date</th><th>Assuré</th><th>Patient</th><th>Employeur</th><th>Police</th><th>Adhérent</th><th>Prescripteur</th><th>Total</th><th>Assureur</th><th>Client</th></tr></thead>
+        <tbody>${lines.map((l) => `<tr><td>${l.sale_number || l.sale_id}</td><td>${l.sale_date ? formatDate(l.sale_date) : ''}</td><td>${l.assured_name || ''}</td><td>${l.patient_name || ''}</td><td>${l.employer_name || ''}</td><td>${l.policy_number || ''}</td><td>${l.member_number || ''}</td><td>${l.prescriber_name || ''}</td><td>${formatCurrency(l.total_amount)}</td><td>${formatCurrency(l.insurance_amount)}</td><td>${formatCurrency(l.patient_amount)}</td></tr>`).join('')}</tbody></table>
         <p style="text-align:right;margin-top:16px"><strong>Total assureur : ${formatCurrency(data.total_amount)}</strong><br>
         Payé : ${formatCurrency(data.paid_amount)} · Solde : ${formatCurrency(data.remaining)}</p>
         <script>window.print()</script></body></html>`
@@ -540,6 +609,9 @@ export default function InsurancePage() {
                       <TableCell>{formatCurrency(inv.remaining)}</TableCell>
                       <TableCell><Badge variant={['Payee', 'Partiellement payee'].includes(inv.status) ? 'success' : 'warning'}>{inv.status}</Badge></TableCell>
                       <TableCell className="text-right">
+                        <Button variant="ghost" size="sm" onClick={() => openInvoiceDetail(inv)}>
+                          <Eye className="mr-1 h-4 w-4" />Ouvrir
+                        </Button>
                         <Button variant="ghost" size="sm" onClick={() => printInvoice(inv)}><Printer className="mr-1 h-4 w-4" />Imprimer</Button>
                         {canManage && (
                           <Select value="" onValueChange={(v) => changeInvoiceStatus(inv.id, v)}>
@@ -563,24 +635,92 @@ export default function InsurancePage() {
                 <Card className="mb-4">
                   <CardHeader><CardTitle className="text-base"><Receipt className="mr-2 inline h-4 w-4" />Enregistrer un paiement / recouvrement</CardTitle></CardHeader>
                   <CardContent>
-                    <form onSubmit={recordPayment} className="grid grid-cols-1 gap-3 md:grid-cols-6">
-                      <div><Label>Assureur</Label>
-                        <SearchSelect
-                          clientOnly
-                          value={paymentForm.insurance_structure_id || ''}
-                          onChange={(v) => setPaymentForm((prev) => ({ ...prev, insurance_structure_id: v }))}
-                          fallbackOptions={structures}
-                          mapOption={(structure) => ({ value: structure.id, label: structure.name })}
-                          entityLabel="Assureur"
-                          placeholder="Rechercher un assureur..."
-                          emptyLabel="Choisir un assureur"
-                        />
+                    <form onSubmit={recordPayment} className="space-y-4">
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-6">
+                        <div><Label>Assureur</Label>
+                          <SearchSelect
+                            clientOnly
+                            value={paymentForm.insurance_structure_id || ''}
+                            onChange={(v) => setPaymentForm((prev) => ({ ...prev, insurance_structure_id: v }))}
+                            fallbackOptions={structures}
+                            mapOption={(structure) => ({ value: structure.id, label: structure.name })}
+                            entityLabel="Assureur"
+                            placeholder="Rechercher un assureur..."
+                            emptyLabel="Choisir un assureur"
+                          />
+                        </div>
+                        <div><Label>Montant</Label><Input type="number" min="0" step="0.01" required value={paymentForm.amount} onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })} /></div>
+                        <div><Label>Méthode</Label><Input value={paymentForm.method} onChange={(e) => setPaymentForm({ ...paymentForm, method: e.target.value })} placeholder="Chèque, virement…" /></div>
+                        <div><Label>Référence</Label><Input value={paymentForm.reference} onChange={(e) => setPaymentForm({ ...paymentForm, reference: e.target.value })} /></div>
+                        <div><Label>Notes</Label><Input value={paymentForm.notes} onChange={(e) => setPaymentForm({ ...paymentForm, notes: e.target.value })} /></div>
+                        <div className="flex items-end"><Button type="submit" className="w-full">Enregistrer</Button></div>
                       </div>
-                      <div><Label>Montant</Label><Input type="number" min="0" step="0.01" required value={paymentForm.amount} onChange={(e) => setPaymentForm({ ...paymentForm, amount: e.target.value })} /></div>
-                      <div><Label>Méthode</Label><Input value={paymentForm.method} onChange={(e) => setPaymentForm({ ...paymentForm, method: e.target.value })} placeholder="Chèque, virement…" /></div>
-                      <div><Label>Référence</Label><Input value={paymentForm.reference} onChange={(e) => setPaymentForm({ ...paymentForm, reference: e.target.value })} /></div>
-                      <div><Label>Notes</Label><Input value={paymentForm.notes} onChange={(e) => setPaymentForm({ ...paymentForm, notes: e.target.value })} /></div>
-                      <div className="flex items-end"><Button type="submit" className="w-full">Enregistrer</Button></div>
+
+                      <div className="space-y-2 rounded-lg border border-black/[0.08] p-3 dark:border-white/10">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <Label>Affectation aux factures</Label>
+                            <p className="text-xs text-gray-500">
+                              Rattachez tout ou partie du paiement aux factures de recouvrement concernées.
+                            </p>
+                          </div>
+                          <Button type="button" variant="outline" size="sm" onClick={addAllocationRow}>
+                            <Plus className="mr-1 h-4 w-4" />Ajouter
+                          </Button>
+                        </div>
+                        {paymentAllocations.length === 0 && (
+                          <p className="text-sm text-gray-500">
+                            Aucune affectation : le paiement restera un acompte non rattaché.
+                          </p>
+                        )}
+                        {paymentAllocations.map((row, index) => {
+                          const options = invoices.filter(
+                            (inv) =>
+                              !paymentForm.insurance_structure_id ||
+                              String(inv.insurance_structure_id) === String(paymentForm.insurance_structure_id)
+                          )
+                          return (
+                            <div key={`allocation-${index}`} className="flex flex-wrap items-center gap-2">
+                              <div className="min-w-[240px] flex-1">
+                                <Select
+                                  value={row.invoice_id}
+                                  onValueChange={(value) => updateAllocationRow(index, { invoice_id: value })}
+                                >
+                                  <SelectTrigger><SelectValue placeholder="Choisir une facture" /></SelectTrigger>
+                                  <SelectContent>
+                                    {options.length === 0 && (
+                                      <SelectItem value="__none" disabled>Aucune facture pour cet assureur</SelectItem>
+                                    )}
+                                    {options.map((inv) => (
+                                      <SelectItem key={inv.id} value={String(inv.id)}>
+                                        {inv.invoice_number} · reste {formatCurrency(inv.remaining)}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                              <Input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                className="w-40"
+                                placeholder="Montant"
+                                value={row.amount}
+                                onChange={(e) => updateAllocationRow(index, { amount: e.target.value })}
+                              />
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => removeAllocationRow(index)}
+                                title="Retirer cette affectation"
+                              >
+                                <Trash2 className="h-4 w-4 text-danger-500" />
+                              </Button>
+                            </div>
+                          )
+                        })}
+                      </div>
                     </form>
                   </CardContent>
                 </Card>
@@ -656,6 +796,151 @@ export default function InsurancePage() {
             <DialogFooter>
               <Button variant="outline" onClick={() => setDialog(null)}>Annuler</Button>
               <Button variant="destructive" onClick={removeEntity} disabled={saving}>Supprimer</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {invoiceDetailLoading && (
+        <p className="text-sm text-gray-500">Chargement de la facture…</p>
+      )}
+
+      {invoiceDetail && (
+        <Dialog open onOpenChange={(open) => !open && setInvoiceDetail(null)}>
+          <DialogContent className="max-h-[88vh] max-w-5xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex flex-wrap items-center gap-2">
+                <FileText className="h-5 w-5 text-primary-600" />
+                Facture {invoiceDetail.invoice_number}
+                <Badge variant={['Payee', 'Partiellement payee'].includes(invoiceDetail.status) ? 'success' : 'warning'}>
+                  {invoiceDetail.status}
+                </Badge>
+              </DialogTitle>
+            </DialogHeader>
+
+            <div className="space-y-5 py-2 text-sm">
+              <div className="grid grid-cols-2 gap-x-6 gap-y-2 md:grid-cols-4">
+                <p><strong>Assureur :</strong> {invoiceDetail.structure_name || '—'}</p>
+                <p><strong>Période :</strong> {invoiceDetail.period_start} → {invoiceDetail.period_end}</p>
+                <p><strong>Total :</strong> {formatCurrency(invoiceDetail.total_amount)}</p>
+                <p><strong>Payé :</strong> {formatCurrency(invoiceDetail.paid_amount)}</p>
+                <p><strong>Solde :</strong> {formatCurrency(invoiceDetail.remaining)}</p>
+                <div>
+                  <Label>Échéance</Label>
+                  <Input
+                    type="date"
+                    value={invoiceEdit.due_date || ''}
+                    onChange={(e) => setInvoiceEdit((prev) => ({ ...prev, due_date: e.target.value }))}
+                    disabled={!canManage}
+                  />
+                </div>
+                <div className="col-span-2">
+                  <Label>Notes</Label>
+                  <Input
+                    value={invoiceEdit.notes || ''}
+                    onChange={(e) => setInvoiceEdit((prev) => ({ ...prev, notes: e.target.value }))}
+                    disabled={!canManage}
+                    placeholder="Référence de la facture, observations…"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <h4 className="mb-2 font-semibold">Tickets de caisse rattachés</h4>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Ticket</TableHead>
+                        <TableHead>Date</TableHead>
+                        <TableHead>Assuré</TableHead>
+                        <TableHead>Patient</TableHead>
+                        <TableHead>Employeur</TableHead>
+                        <TableHead>Police</TableHead>
+                        <TableHead>Total</TableHead>
+                        <TableHead>Part assureur</TableHead>
+                        <TableHead>Part client</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {(invoiceDetail.lines || []).map((line) => (
+                        <TableRow key={line.id}>
+                          <TableCell>
+                            <button
+                              type="button"
+                              className="font-medium text-primary-600 underline-offset-2 hover:underline dark:text-primary-300"
+                              onClick={() => setSaleDetailId(line.sale_id)}
+                              title="Voir le détail de la vente"
+                            >
+                              {line.sale_number || `#${line.sale_id}`}
+                            </button>
+                          </TableCell>
+                          <TableCell>{line.sale_date ? formatDate(line.sale_date) : '—'}</TableCell>
+                          <TableCell>{line.assured_name || '—'}</TableCell>
+                          <TableCell>{line.patient_name || '—'}</TableCell>
+                          <TableCell>{line.employer_name || '—'}</TableCell>
+                          <TableCell>{line.policy_number || '—'}</TableCell>
+                          <TableCell>{formatCurrency(line.total_amount)}</TableCell>
+                          <TableCell>{formatCurrency(line.insurance_amount)}</TableCell>
+                          <TableCell>{formatCurrency(line.patient_amount)}</TableCell>
+                        </TableRow>
+                      ))}
+                      {(invoiceDetail.lines || []).length === 0 && (
+                        <TableRow>
+                          <TableCell colSpan={9} className="py-4 text-center text-gray-500">
+                            Aucun ticket rattaché à cette facture.
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+
+              <div>
+                <h4 className="mb-2 font-semibold">Paiements rattachés</h4>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Date</TableHead>
+                        <TableHead>Montant</TableHead>
+                        <TableHead>Méthode</TableHead>
+                        <TableHead>Référence</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {(invoiceDetail.payments || []).map((payment) => (
+                        <TableRow key={payment.id}>
+                          <TableCell>{payment.payment_date ? formatDate(payment.payment_date) : '—'}</TableCell>
+                          <TableCell>{formatCurrency(payment.amount)}</TableCell>
+                          <TableCell>{payment.method || '—'}</TableCell>
+                          <TableCell>{payment.reference || '—'}</TableCell>
+                        </TableRow>
+                      ))}
+                      {(invoiceDetail.payments || []).length === 0 && (
+                        <TableRow>
+                          <TableCell colSpan={4} className="py-4 text-center text-gray-500">
+                            Aucun paiement rattaché à cette facture.
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            </div>
+
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setInvoiceDetail(null)}>Fermer</Button>
+              <Button variant="outline" onClick={() => printInvoice(invoiceDetail)}>
+                <Printer className="mr-1 h-4 w-4" />Imprimer
+              </Button>
+              {canManage && (
+                <Button onClick={saveInvoiceEdits} disabled={savingInvoice}>
+                  {savingInvoice ? 'Enregistrement…' : 'Enregistrer les modifications'}
+                </Button>
+              )}
             </DialogFooter>
           </DialogContent>
         </Dialog>

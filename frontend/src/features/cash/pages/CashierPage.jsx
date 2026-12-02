@@ -180,22 +180,26 @@ function CashierPage() {
   }, [])
 
   const findSaleItemForCode = useCallback((rawCode) => {
-    const code = String(rawCode || '').trim().toLowerCase()
+    // Les lecteurs peuvent restituer ou non le tiret de l'étiquette
+    // (code produit + '-' + numéro de lot) : on compare sans séparateur.
+    const normalize = (value) =>
+      String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '')
+    const code = normalize(rawCode)
     if (!code) return null
+    const matches = (value) => normalize(value) === code
 
-    // Code-barres produit, puis code interne, puis numéro de lot
+    // 1. Code-barres du lot (celui imprimé sur l'étiquette).
+    const byBatchBarcode = saleItems.find((item) => matches(item.batch_barcode))
+    if (byBatchBarcode) return byBatchBarcode
+
+    // 2. Code-barres produit ou code interne (rétrocompatibilité).
     const byProductCode = saleItems.find((item) =>
-      [item.product_barcode, item.product_code]
-        .filter(Boolean)
-        .some((value) => String(value).trim().toLowerCase() === code)
+      [item.product_barcode, item.product_code].filter(Boolean).some(matches)
     )
     if (byProductCode) return byProductCode
 
-    return (
-      saleItems.find(
-        (item) => String(item.batch_number || '').trim().toLowerCase() === code
-      ) || null
-    )
+    // 3. Numéro de lot seul.
+    return saleItems.find((item) => matches(item.batch_number)) || null
   }, [saleItems])
 
   const markProductScanned = useCallback((item, quantityToAdd = 1) => {
@@ -208,7 +212,7 @@ function CashierPage() {
     setScannedByProduct(next)
     setLastScanned({
       name: item.product_name,
-      barcode: item.product_barcode || item.product_code || null,
+      barcode: item.batch_barcode || item.product_barcode || item.product_code || null,
       batchNumber: item.batch_number,
       location: item.batch_location
     })
@@ -1171,7 +1175,7 @@ function CashierPage() {
                                     )}
                                   </span>
                                   <span className="text-xs text-gray-500">
-                                    Code-barres: {item.product_barcode || '—'}
+                                    Code-barres: {item.batch_barcode || item.product_barcode || '—'}
                                   </span>
                                   <span className="text-xs text-gray-500">
                                     Lot: {item.batch_number || '—'} · Rayon: {item.batch_location || '—'}
@@ -1208,8 +1212,9 @@ function CashierPage() {
                   </div>
 
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    Scannez ou saisissez le code-barres de chaque produit pour vérifier
-                    que les articles sortis correspondent bien à la vente.
+                    Scannez ou saisissez le code-barres du lot (code produit + numéro
+                    de lot, tel qu'imprimé sur l'étiquette) pour vérifier que les
+                    articles sortis correspondent bien à la vente.
                   </p>
 
                   <form onSubmit={handleScanSubmit} className="flex gap-2">

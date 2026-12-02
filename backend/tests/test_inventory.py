@@ -118,6 +118,9 @@ class TestStockMovements:
             "price": 15.0,
             "cost_price": 8.0,
             "unit": "unit",
+            # Nom très proche de « Test Product » : on confirme explicitement
+            # la création, comme le fait l'écran Produits.
+            "confirm_duplicate": True,
         }
         product_response = client.post("/api/v1/products", json=product_data)
         product_id = product_response.json()["id"]

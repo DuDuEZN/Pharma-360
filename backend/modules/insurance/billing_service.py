@@ -28,7 +28,13 @@ async def _next_invoice_number(db: AsyncSession) -> str:
 class BillingService:
     @staticmethod
     async def list_invoices(db, *, structure_id=None, status=None):
-        q = select(InsuranceInvoice).options(selectinload(InsuranceInvoice.lines), selectinload(InsuranceInvoice.structure))
+        q = select(InsuranceInvoice).options(
+            selectinload(InsuranceInvoice.lines).selectinload(InsuranceInvoiceLine.sale),
+            selectinload(InsuranceInvoice.allocations).selectinload(
+                InsurancePaymentAllocation.payment
+            ),
+            selectinload(InsuranceInvoice.structure),
+        )
         if structure_id:
             q = q.where(InsuranceInvoice.insurance_structure_id == structure_id)
         if status:
@@ -40,7 +46,10 @@ class BillingService:
     @staticmethod
     async def get_invoice(db, invoice_id):
         q = select(InsuranceInvoice).options(
-            selectinload(InsuranceInvoice.lines),
+            selectinload(InsuranceInvoice.lines).selectinload(InsuranceInvoiceLine.sale),
+            selectinload(InsuranceInvoice.allocations).selectinload(
+                InsurancePaymentAllocation.payment
+            ),
             selectinload(InsuranceInvoice.structure),
         ).where(InsuranceInvoice.id == invoice_id)
         return (await db.execute(q)).scalar_one_or_none()
@@ -131,6 +140,20 @@ class BillingService:
         # `lines`, `structure` et `remaining` sont disponibles avant la
         # fermeture de la session.
         return await BillingService.get_invoice(db, invoice.id)
+
+    @staticmethod
+    async def update_invoice(db, invoice_id, *, due_date=None, notes=None):
+        inv = await BillingService.get_invoice(db, invoice_id)
+        if inv is None:
+            return None
+        if inv.status in ("Annulee", "Payee"):
+            raise ValueError("Une facture payée ou annulée ne peut plus être modifiée")
+        if due_date is not None:
+            inv.due_date = due_date
+        if notes is not None:
+            inv.notes = notes
+        await db.flush()
+        return await BillingService.get_invoice(db, invoice_id)
 
     @staticmethod
     async def update_status(db, invoice_id, status):

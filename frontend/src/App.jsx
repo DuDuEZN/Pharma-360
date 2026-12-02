@@ -28,7 +28,7 @@ import { CashierPage } from '@/features/cash'
 import { InventoryPage } from '@/features/inventory'
 import { OrdersPage, OrderFormPage } from '@/features/orders'
 import { AdminReportsPage, ManagerReportsPage, ReportFormPage } from '@/features/reports'
-import { SalesPage } from '@/features/sales'
+import { SalesPage, SalesHistoryPage } from '@/features/sales'
 import { FinanceDashboardPage, FinanceSalesPage, ReceivablesPage, ExpensesPage, SupplierInvoicesPage } from '@/features/finance'
 import { InsurancePage, PrescriptionsPage, PreordersPage } from '@/features/insurance'
 
@@ -115,6 +115,7 @@ function App() {
                       
                       {/* Sales */}
                       <Route path="/sales" element={<SalesPage />} />
+                      <Route path="/sales/history" element={<SalesHistoryPage />} />
 
                       {/* Gestion financière (admin / manager) */}
                       <Route

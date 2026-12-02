@@ -58,6 +58,11 @@ class InsuranceInvoice(Base):
     def remaining(self) -> float:
         return max(float(self.total_amount or 0) - float(self.paid_amount or 0), 0.0)
 
+    @property
+    def payments(self) -> list["InsurancePaymentAllocation"]:
+        """Paiements alloués à cette facture (alias lisible côté API)."""
+        return list(self.allocations or [])
+
 
 class InsuranceInvoiceLine(Base):
     __tablename__ = "insurance_invoice_lines"
@@ -87,6 +92,11 @@ class InsuranceInvoiceLine(Base):
 
     invoice: Mapped["InsuranceInvoice"] = relationship("InsuranceInvoice", back_populates="lines")
     sale: Mapped["Sale"] = relationship("Sale")
+
+    @property
+    def sale_number(self) -> Optional[str]:
+        """Numéro du ticket de caisse rattaché à la ligne de facture."""
+        return getattr(self.sale, "sale_number", None) if self.sale else None
 
 
 class InsurancePayment(Base):
@@ -132,3 +142,15 @@ class InsurancePaymentAllocation(Base):
 
     payment: Mapped["InsurancePayment"] = relationship("InsurancePayment", back_populates="allocations")
     invoice: Mapped["InsuranceInvoice"] = relationship("InsuranceInvoice", back_populates="allocations")
+
+    @property
+    def payment_date(self) -> Optional[datetime]:
+        return self.payment.payment_date if self.payment else None
+
+    @property
+    def method(self) -> Optional[str]:
+        return self.payment.method if self.payment else None
+
+    @property
+    def reference(self) -> Optional[str]:
+        return self.payment.reference if self.payment else None

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   ShoppingCart,
   Search,
@@ -883,13 +883,23 @@ function SalesPage() {
       {/* Header */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ShoppingCart className="h-5 w-5 text-primary-600" />
-            Vente
-          </CardTitle>
-          <CardDescription>
-            Choisissez le type de vente, le client si nécessaire, ajoutez les produits puis envoyez à la caisse.
-          </CardDescription>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <ShoppingCart className="h-5 w-5 text-primary-600" />
+                Vente
+              </CardTitle>
+              <CardDescription>
+                Choisissez le type de vente, le client si nécessaire, ajoutez les produits puis envoyez à la caisse.
+              </CardDescription>
+            </div>
+            <Button variant="outline" asChild>
+              <Link to="/sales/history">
+                <FileText className="mr-2 h-4 w-4" />
+                Historique des ventes
+              </Link>
+            </Button>
+          </div>
         </CardHeader>
       </Card>
 

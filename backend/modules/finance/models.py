@@ -365,6 +365,7 @@ class FinanceSupplierInvoice(Base):
     )
     account_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    attachment_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     recognition_transaction_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("fin_transactions.id", ondelete="RESTRICT"),

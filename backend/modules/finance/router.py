@@ -7,12 +7,16 @@ traduites en ``HTTPException`` au niveau du routeur.
 
 from __future__ import annotations
 
+import os
 from datetime import date
+from pathlib import Path
 from typing import Annotated, Optional
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...core.config import settings
 from ...core.database import get_db
 from ...core.security import get_current_user
 from ...models.user import User
@@ -40,6 +44,43 @@ from .services import (
 )
 
 router = APIRouter(prefix="/finance", tags=["finance"])
+
+
+@router.post(
+    "/attachments",
+    summary="Joindre un document justificatif",
+    description="Enregistre un justificatif (dépense ou facture fournisseur) et renvoie son chemin.",
+)
+async def upload_finance_attachment(
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_finance),
+):
+    allowed = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
+    extension = Path(file.filename or "").suffix.lower()
+    if extension not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Format accepté : JPG, PNG, WEBP ou PDF",
+        )
+
+    content = await file.read()
+    if len(content) > settings.max_upload_size:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Le fichier dépasse la taille maximale autorisée",
+        )
+
+    base_dir = (
+        "/app/uploads/finance"
+        if os.path.isdir("/app/uploads")
+        else os.path.join(os.getcwd(), "uploads", "finance")
+    )
+    os.makedirs(base_dir, exist_ok=True)
+    filename = f"{uuid4().hex}{extension}"
+    with open(os.path.join(base_dir, filename), "wb") as destination:
+        destination.write(content)
+
+    return {"path": f"/uploads/finance/{filename}", "filename": filename}
 
 
 # --------------------------------------------------------------------- health

@@ -47,6 +47,26 @@ router = APIRouter(prefix="/sales", tags=["sales"])
 logger = get_logger(__name__)
 
 
+def _label_barcode(item) -> Optional[str]:
+    """Code-barres imprimé sur l'étiquette du lot : code produit + n° de lot.
+
+    C'est cette valeur que le caissier scanne et contrôle. On préfère le
+    code-barres enregistré sur le lot ; à défaut on le reconstruit comme le
+    fait la validation de livraison (code racine + '-' + numéro de lot).
+    """
+    batch = getattr(item, "batch", None)
+    product = getattr(item, "product", None)
+    if batch is not None and batch.barcode:
+        return batch.barcode
+    root = (getattr(product, "code", None) or "").strip()
+    lot = (getattr(batch, "batch_number", None) or "").strip() if batch else ""
+    if root and lot:
+        return f"{root}-{lot}"
+    if root:
+        return root
+    return getattr(product, "barcode", None)
+
+
 @router.get(
     "/",
     response_model=SaleListResponse,
@@ -278,6 +298,7 @@ async def get_sale(
                 product_name=item.product.name if item.product else "Unknown",
                 product_code=item.product.code if item.product else None,
                 product_barcode=item.product.barcode if item.product else None,
+                batch_barcode=_label_barcode(item),
                 batch_number=item.batch.batch_number if item.batch else None,
                 batch_location=item.batch.location if item.batch else None,
                 quantity=item.quantity,

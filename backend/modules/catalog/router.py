@@ -3,6 +3,9 @@ Products API Endpoints for Pharmacie 360 Backend
 FastAPI endpoints for product management (CRUD + search + barcode scanning)
 """
 
+import re
+import unicodedata
+from difflib import SequenceMatcher
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -48,6 +51,39 @@ async def _generate_root_code(db: AsyncSession) -> str:
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         detail="Impossible de générer un code produit unique",
     )
+
+
+def _normalize_product_name(name: str) -> str:
+    """Normalise un nom pour comparer les doublons (accents, espaces, casse)."""
+    decomposed = unicodedata.normalize("NFKD", name or "")
+    without_accents = "".join(
+        char for char in decomposed if not unicodedata.combining(char)
+    )
+    return re.sub(r"[^a-z0-9]", "", without_accents.lower())
+
+
+async def _find_similar_products(
+    db: AsyncSession, name: str
+) -> list[Product]:
+    """Retourne les produits dont le nom est identique ou très proche."""
+    normalized = _normalize_product_name(name)
+    if not normalized:
+        return []
+    result = await db.execute(select(Product).order_by(Product.name))
+    matches = []
+    for product in result.scalars().all():
+        candidate = _normalize_product_name(product.name)
+        if not candidate:
+            continue
+        if candidate == normalized:
+            matches.append(product)
+            continue
+        # Un ratio élevé couvre les variantes de saisie (espace, dosage,
+        # ponctuation) sans bloquer les produits réellement différents.
+        ratio = SequenceMatcher(None, normalized, candidate).ratio()
+        if len(normalized) >= 5 and ratio >= 0.90:
+            matches.append(product)
+    return matches[:10]
 
 
 @router.get("/", response_model=ProductListResponse, summary="List all products")
@@ -329,6 +365,29 @@ async def create_product(
                 "peut créer un produit"
             ),
         )
+
+    if not product_data.confirm_duplicate:
+        similar = await _find_similar_products(db, product_data.name)
+        if similar:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "duplicate_product_name",
+                    "message": (
+                        "Un produit avec un nom identique ou très proche existe déjà. "
+                        "Confirmez la création pour continuer."
+                    ),
+                    "matches": [
+                        {
+                            "id": p.id,
+                            "name": p.name,
+                            "code": p.code,
+                            "barcode": p.barcode,
+                        }
+                        for p in similar
+                    ],
+                },
+            )
 
     # Code racine produit : saisi par le gestionnaire ou généré (8 chiffres
     # uniques). Il sert de préfixe aux codes-barres de tous les lots.

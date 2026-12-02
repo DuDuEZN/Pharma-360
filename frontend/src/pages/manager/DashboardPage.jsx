@@ -5,7 +5,8 @@ import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Toolti
 import { Bar, Pie, Line } from 'react-chartjs-2';
 import { Calendar, DollarSign, Package, AlertTriangle, TrendingUp, TrendingDown, Users, FileText, RefreshCw, Clock, ShoppingCart, Boxes, PackageX, CalendarClock, Archive, Wallet, ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { Button } from '@/components/ui/button.jsx';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select.jsx';
+import { Input } from '@/components/ui/input.jsx';
+import { Label } from '@/components/ui/label.jsx';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Badge } from '@/components/ui/badge.jsx';
 import { Separator } from '@/components/ui/Separator';
@@ -82,19 +83,18 @@ const DashboardPage = () => {
   const [loading, setLoading] = useState(true);
   const [overviewData, setOverviewData] = useState(null);
   const [salesStats, setSalesStats] = useState(null);
-  const [timeRange, setTimeRange] = useState('month');
-  const [dateRange, setDateRange] = useState({
-    from: new Date(new Date().setDate(new Date().getDate() - 30)),
-    to: new Date()
+  // Deux dates explicites remplacent l'ancien filtre « période » : le
+  // gestionnaire choisit librement le début et la fin de l'analyse.
+  const [dateRange, setDateRange] = useState(() => {
+    const today = new Date();
+    const from = new Date();
+    from.setDate(from.getDate() - 30);
+    return { from: toDateParam(from), to: toDateParam(today) };
   });
 
-  const timeRangeOptions = [
-    { value: 'week', label: '7 jours' },
-    { value: 'month', label: '30 jours' },
-    { value: 'quarter', label: '90 jours' },
-    { value: 'year', label: '1 an' },
-    { value: 'custom', label: 'Personnalisé' }
-  ];
+  const updateDateRange = (boundary, value) => {
+    setDateRange((current) => ({ ...current, [boundary]: value }));
+  };
 
   const fetchDashboardData = async () => {
     try {
@@ -161,35 +161,6 @@ const DashboardPage = () => {
   useEffect(() => {
     fetchDashboardData();
   }, [dateRange]);
-
-  const handleTimeRangeChange = (value) => {
-    setTimeRange(value);
-    
-    const now = new Date();
-    let fromDate = new Date();
-    
-    switch (value) {
-      case 'week':
-        fromDate.setDate(now.getDate() - 7);
-        break;
-      case 'month':
-        fromDate.setDate(now.getDate() - 30);
-        break;
-      case 'quarter':
-        fromDate.setDate(now.getDate() - 90);
-        break;
-      case 'year':
-        fromDate.setDate(now.getDate() - 365);
-        break;
-      default:
-        fromDate = dateRange.from;
-    }
-    
-    setDateRange({
-      from: fromDate,
-      to: now
-    });
-  };
 
   const handleRefresh = () => {
     fetchDashboardData();
@@ -381,22 +352,35 @@ const DashboardPage = () => {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {/* Time Range Selector */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
-            <div className="flex items-center gap-4">
-              <Select value={timeRange} onValueChange={handleTimeRangeChange}>
-                <SelectTrigger className="w-48">
-                  <SelectValue placeholder="Sélectionner une période" />
-                </SelectTrigger>
-                <SelectContent>
-                  {timeRangeOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              
+          {/* Plage de dates */}
+          <div className="flex flex-col items-stretch gap-4 mb-6 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="dashboard-date-from" className="text-xs text-gray-500">
+                  Du
+                </Label>
+                <Input
+                  id="dashboard-date-from"
+                  type="date"
+                  className="w-40"
+                  value={dateRange.from}
+                  max={dateRange.to || undefined}
+                  onChange={(event) => updateDateRange('from', event.target.value)}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="dashboard-date-to" className="text-xs text-gray-500">
+                  Au
+                </Label>
+                <Input
+                  id="dashboard-date-to"
+                  type="date"
+                  className="w-40"
+                  value={dateRange.to}
+                  min={dateRange.from || undefined}
+                  onChange={(event) => updateDateRange('to', event.target.value)}
+                />
+              </div>
               <Button
                 variant="outline"
                 size="sm"

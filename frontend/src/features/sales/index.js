@@ -13,6 +13,7 @@
 import { ShoppingCart } from 'lucide-react'
 
 import SalesPage from './pages/SalesPage'
+import SalesHistoryPage from './pages/SalesHistoryPage'
 import BulkLabelSheet from './components/BulkLabelSheet'
 import SaleDetailsModal from './components/SaleDetailsModal'
 import salesApi from './api'
@@ -28,10 +29,10 @@ export const salesModule = {
   name: 'sales',
   licenseFeature: 'sales',
   navigation: salesNavigation,
-  pages: { SalesPage },
+  pages: { SalesPage, SalesHistoryPage },
   components: { BulkLabelSheet, SaleDetailsModal },
   api: salesApi,
 }
 
-export { SalesPage, BulkLabelSheet, SaleDetailsModal, salesApi }
+export { SalesPage, SalesHistoryPage, BulkLabelSheet, SaleDetailsModal, salesApi }
 export default salesModule

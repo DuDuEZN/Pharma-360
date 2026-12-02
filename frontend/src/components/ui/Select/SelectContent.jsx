@@ -14,7 +14,7 @@ const SelectContent = React.forwardRef(({
     <div
       ref={ref}
       className={cn(
-        'absolute z-50 w-full bg-white rounded-lg shadow-lg border border-gray-200 mt-1',
+        'absolute z-[1000] w-full bg-white rounded-lg shadow-lg border border-gray-200 mt-1',
         'max-h-60 overflow-y-auto',
         className
       )}

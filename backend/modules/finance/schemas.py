@@ -399,6 +399,7 @@ class SupplierInvoiceCreate(BaseModel):
     due_date: Optional[date] = None
     account_code: Optional[str] = Field(default=None, max_length=20)
     notes: Optional[str] = None
+    attachment_url: Optional[str] = None
     idempotency_key: Optional[str] = Field(default=None, max_length=160)
 
     @model_validator(mode="after")
@@ -416,6 +417,7 @@ class SupplierInvoiceUpdate(BaseModel):
     due_date: Optional[date] = None
     account_code: Optional[str] = Field(default=None, max_length=20)
     notes: Optional[str] = None
+    attachment_url: Optional[str] = None
 
 
 class SupplierInvoiceOut(BaseModel):
@@ -435,6 +437,7 @@ class SupplierInvoiceOut(BaseModel):
     status: str
     account_code: Optional[str] = None
     notes: Optional[str] = None
+    attachment_url: Optional[str] = None
     is_overdue: bool = False
     days_overdue: int = 0
     transaction_id: int

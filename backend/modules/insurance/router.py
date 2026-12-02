@@ -28,6 +28,7 @@ from .billing_schemas import (
     InvoiceGenerateRequest,
     InvoiceListResponse,
     InvoiceResponse,
+    InvoiceUpdate,
     PaymentCreate,
     PaymentListResponse,
     PaymentResponse,
@@ -249,6 +250,31 @@ async def get_invoice(
     resp.structure_name = inv.structure.name if inv.structure is not None else None
     resp.remaining = inv.remaining
     return resp
+
+@router.put("/invoices/{invoice_id}", response_model=InvoiceResponse)
+async def update_invoice(
+    invoice_id: int,
+    data: InvoiceUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Modifie l'échéance ou les notes d'une facture non payée."""
+    _require_manager(current_user)
+    try:
+        inv = await BillingService.update_invoice(
+            db, invoice_id,
+            due_date=data.due_date,
+            notes=data.notes,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if inv is None:
+        raise HTTPException(status_code=404, detail="Facture introuvable")
+    resp = InvoiceResponse.model_validate(inv)
+    resp.structure_name = inv.structure.name if inv.structure is not None else None
+    resp.remaining = inv.remaining
+    return resp
+
 
 @router.put("/invoices/{invoice_id}/status", response_model=InvoiceResponse)
 async def update_invoice_status(

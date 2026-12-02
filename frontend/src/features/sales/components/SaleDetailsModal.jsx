@@ -55,6 +55,54 @@ export default function SaleDetailsModal({ open, saleId, onClose }) {
   if (!open) return null
 
   const items = sale?.items || []
+
+  /** Exporte le détail de la vente en CSV (lisible Excel, UTF-8). */
+  const handleDownload = () => {
+    if (!sale) return
+    const escape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`
+    const rows = [
+      ['Vente', sale.sale_number || sale.id],
+      ['Statut', sale.status || ''],
+      ['Date', sale.created_at ? formatDate(sale.created_at) : ''],
+      ['Client', sale.insured_customer_name || sale.customer_name || 'Client anonyme'],
+      ['Enregistrée par', sale.user_name || ''],
+      ['Assureur', sale.insurer_snapshot || ''],
+      ['Paiement', sale.payment_method || ''],
+      [],
+      ['Produit', 'Code', 'Lot', 'Code-barres lot', 'Quantité', 'Prix unitaire', 'Montant', 'Part assureur', 'Part client'],
+      ...items.map((item) => [
+        item.product_name,
+        item.product_code || '',
+        item.batch_number || '',
+        item.batch_barcode || item.product_barcode || '',
+        item.quantity,
+        number(item.unit_price).toFixed(2),
+        number(item.total_price).toFixed(2),
+        number(item.insurance_amount).toFixed(2),
+        number(item.patient_amount).toFixed(2),
+      ]),
+      [],
+      ['Sous-total', number(sale.subtotal).toFixed(2)],
+      ['Remise', number(sale.discount).toFixed(2)],
+      ['TVA', number(sale.tax_amount).toFixed(2)],
+      ['Total', number(sale.total).toFixed(2)],
+    ]
+    if (sale.is_insurance_sale) {
+      rows.push(['Part assureur', number(sale.insurance_amount).toFixed(2)])
+      rows.push(['Part client', number(sale.patient_amount).toFixed(2)])
+    }
+
+    const csv = '\ufeff' + rows.map((row) => row.map(escape).join(';')).join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `vente-${sale.sale_number || sale.id}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  }
   const hasPreorder = Boolean(sale?.has_preorder) || items.some((item) => item.is_preorder)
   const kindLabel = sale?.is_insurance_sale
     ? 'Assurance'
@@ -228,6 +276,9 @@ export default function SaleDetailsModal({ open, saleId, onClose }) {
         )}
 
         <DialogFooter>
+          <Button variant="outline" onClick={handleDownload} disabled={!sale}>
+            Télécharger le détail
+          </Button>
           <Button variant="outline" onClick={() => onClose?.()}>Fermer</Button>
         </DialogFooter>
       </DialogContent>

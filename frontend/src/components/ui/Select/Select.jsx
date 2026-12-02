@@ -137,7 +137,7 @@ const Select = forwardRef(({
         
         {/* Dropdown */}
         {isOpen && !disabled && (
-          <div className="absolute z-20 mt-1.5 w-full overflow-hidden rounded-xl border border-black/[0.06] bg-white/95 shadow-apple-lg backdrop-blur-2xl animate-scale-in dark:border-white/10 dark:bg-[#1c1c1e]/95">
+          <div className="absolute z-[1000] mt-1.5 w-full overflow-hidden rounded-xl border border-black/[0.06] bg-white/95 shadow-apple-lg backdrop-blur-2xl animate-scale-in dark:border-white/10 dark:bg-[#1c1c1e]/95">
             {searchable && options.length > 5 && (
               <div className="border-b border-black/[0.06] p-2 dark:border-white/10">
                 <input

@@ -119,6 +119,10 @@ class SaleItemResponse(BaseModel):
     product_name: str = Field(..., description="Product name")
     product_code: Optional[str] = Field(None, description="Product code/SKU")
     product_barcode: Optional[str] = Field(None, description="Product barcode")
+    batch_barcode: Optional[str] = Field(
+        None,
+        description="Code-barres du lot (code produit + numéro de lot), tel qu'imprimé sur l'étiquette",
+    )
     batch_number: Optional[str] = Field(None, description="Batch number")
     batch_location: Optional[str] = Field(
         None, description="Batch storage location (rayon)"

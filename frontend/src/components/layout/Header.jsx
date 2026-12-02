@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { useSessionLock } from '../../hooks/useSessionLock'
 import { useTheme } from '../../providers/ThemeProvider'
-import { Menu, Bell, Search, ChevronDown, Sun, Moon, LockKeyhole } from 'lucide-react'
+import { Menu, Bell, ChevronDown, Sun, Moon, LockKeyhole } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Avatar } from '../ui/Avatar'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '../ui/DropdownMenu'
@@ -33,17 +33,7 @@ function Header({ onMenuClick }) {
           <Menu className="h-5 w-5" />
         </button>
 
-        {/* Search */}
-        <div className="hidden flex-1 md:flex md:max-w-sm">
-          <div className="relative w-full">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary-400" />
-            <input
-              type="search"
-              placeholder="Rechercher un produit..."
-              className="h-9 w-full rounded-full border border-black/[0.06] bg-black/[0.035] pl-10 pr-4 text-sm text-secondary-900 placeholder:text-secondary-400 transition-all duration-200 ease-apple focus:border-primary-500/40 focus:bg-white focus:outline-none focus:ring-4 focus:ring-primary-500/10 dark:border-white/10 dark:bg-white/[0.07] dark:text-white dark:focus:bg-white/10"
-            />
-          </div>
-        </div>
+        <div className="hidden flex-1 md:flex" />
 
         {/* Right side */}
         <div className="ml-auto flex items-center gap-1.5">

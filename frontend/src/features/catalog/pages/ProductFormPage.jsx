@@ -201,8 +201,33 @@ function ProductFormPage() {
           message: 'Produit mis à jour avec succès'
         })
       } else {
-        // Create new product
-        await catalogApi.createProduct(payload)
+        // Create new product — le backend refuse un nom identique/proche
+        // tant que la création n'est pas explicitement confirmée.
+        try {
+          await catalogApi.createProduct(payload)
+        } catch (error) {
+          const detail = error.response?.data?.detail
+          const isDuplicate =
+            error.response?.status === 409 &&
+            detail &&
+            typeof detail === 'object' &&
+            detail.code === 'duplicate_product_name'
+
+          if (!isDuplicate) throw error
+
+          const names = (detail.matches || [])
+            .map((match) => `• ${match.name}${match.code ? ` (${match.code})` : ''}`)
+            .join('\n')
+          const confirmed = window.confirm(
+            `Un produit similaire existe déjà :\n\n${names}\n\n` +
+              'Voulez-vous vraiment créer un nouveau produit avec ce nom ?'
+          )
+          if (!confirmed) {
+            setIsSubmitting(false)
+            return
+          }
+          await catalogApi.createProduct({ ...payload, confirm_duplicate: true })
+        }
         addToast({
           type: 'success',
           title: 'Succès',
@@ -212,13 +237,15 @@ function ProductFormPage() {
       
       navigate('/products')
     } catch (error) {
-      const message = error.response?.data?.message || 
-                      error.response?.data?.detail ||
-                      'Une erreur est survenue'
+      const detail = error.response?.data?.detail
+      const message =
+        (detail && typeof detail === 'object' ? detail.message : detail) ||
+        error.response?.data?.message ||
+        'Une erreur est survenue'
       addToast({
         type: 'error',
         title: 'Erreur',
-        message: message
+        message
       })
     } finally {
       setIsSubmitting(false)

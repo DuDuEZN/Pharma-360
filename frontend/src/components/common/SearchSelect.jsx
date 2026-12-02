@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Search, X, Loader2 } from 'lucide-react'
 import api from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -45,7 +46,9 @@ export default function SearchSelect({
   const [results, setResults] = useState([])
   const [isOpen, setIsOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
+  const [dropdownRect, setDropdownRect] = useState(null)
   const containerRef = useRef(null)
+  const inputRef = useRef(null)
   const requestIdRef = useRef(0)
   // Les appelants passent souvent un objet littéral : on dépend de sa valeur,
   // pas de son identité, pour éviter une boucle de requêtes à chaque rendu.
@@ -87,7 +90,9 @@ export default function SearchSelect({
   // Fermeture au clic extérieur.
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (containerRef.current && !containerRef.current.contains(event.target)) {
+      const inContainer = containerRef.current?.contains(event.target)
+      const inDropdown = event.target?.closest?.('[data-search-select-dropdown="true"]')
+      if (!inContainer && !inDropdown) {
         setIsOpen(false)
         setQuery('')
       }
@@ -95,6 +100,27 @@ export default function SearchSelect({
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
+
+  useEffect(() => {
+    if (!isOpen) return undefined
+    const updateRect = () => {
+      const el = inputRef.current || containerRef.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      setDropdownRect({
+        top: rect.bottom + 4,
+        left: rect.left,
+        width: rect.width,
+      })
+    }
+    updateRect()
+    window.addEventListener('resize', updateRect)
+    window.addEventListener('scroll', updateRect, true)
+    return () => {
+      window.removeEventListener('resize', updateRect)
+      window.removeEventListener('scroll', updateRect, true)
+    }
+  }, [isOpen, query, normalizedResults.length, isLoading])
 
   // Filtrage local pour les petites listes déjà chargées (ex. commandes
   // en attente de livraison). On conserve les objets bruts : `normalize`
@@ -192,6 +218,7 @@ export default function SearchSelect({
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
         <Input
+          ref={inputRef}
           id={inputId}
           type="text"
           value={isOpen ? query : selected?.label || ''}
@@ -223,43 +250,57 @@ export default function SearchSelect({
         )}
       </div>
 
-      {isOpen && (
-        <div className="absolute z-50 mt-1 max-h-64 w-full min-w-[16rem] overflow-y-auto rounded-xl border border-black/10 bg-white py-1 shadow-lg dark:border-white/10 dark:bg-secondary-900">
-          {query.trim().length < minQueryLength ? (
-            <p className="px-3 py-2 text-sm text-gray-500">
-              Saisissez au moins {minQueryLength} caractère{minQueryLength > 1 ? 's' : ''}
-            </p>
-          ) : options.length === 0 && !isLoading ? (
-            <p className="px-3 py-2 text-sm text-gray-500">Aucun résultat</p>
-          ) : (
-            options.map((option, index) => {
-              const isSelected = String(option.value) === String(value)
-              const rawItem = results.find(
-                (item) => String(normalize(item)?.value) === String(option.value)
-              )
-              return (
-                <button
-                  key={`${option.value}-${index}`}
-                  type="button"
-                  onClick={() => handleSelect(option, rawItem)}
-                  className={cn(
-                    'flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition-colors',
-                    'hover:bg-gray-100 dark:hover:bg-white/10',
-                    isSelected && 'bg-primary-50 font-medium text-primary-700 dark:bg-primary-500/10 dark:text-primary-300'
-                  )}
-                >
-                  <span className="truncate">{option.label}</span>
-                  {option.hint && (
-                    <span className="shrink-0 font-mono text-xs text-gray-400">
-                      {option.hint}
-                    </span>
-                  )}
-                </button>
-              )
-            })
-          )}
-        </div>
-      )}
+      {isOpen &&
+        dropdownRect &&
+        createPortal(
+          <div
+            data-search-select-dropdown="true"
+            style={{
+              position: 'fixed',
+              top: dropdownRect.top,
+              left: dropdownRect.left,
+              width: Math.max(dropdownRect.width, 256),
+              zIndex: 1000,
+            }}
+            className="max-h-64 overflow-y-auto rounded-xl border border-black/10 bg-white py-1 shadow-lg dark:border-white/10 dark:bg-secondary-900"
+          >
+            {query.trim().length < minQueryLength ? (
+              <p className="px-3 py-2 text-sm text-gray-500">
+                Saisissez au moins {minQueryLength} caractère{minQueryLength > 1 ? 's' : ''}
+              </p>
+            ) : options.length === 0 && !isLoading ? (
+              <p className="px-3 py-2 text-sm text-gray-500">Aucun résultat</p>
+            ) : (
+              options.map((option, index) => {
+                const isSelected = String(option.value) === String(value)
+                const rawItem = results.find(
+                  (item) => String(normalize(item)?.value) === String(option.value)
+                )
+                return (
+                  <button
+                    key={`${option.value}-${index}`}
+                    type="button"
+                    onClick={() => handleSelect(option, rawItem)}
+                    className={cn(
+                      'flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition-colors',
+                      'hover:bg-gray-100 dark:hover:bg-white/10',
+                      isSelected &&
+                        'bg-primary-50 font-medium text-primary-700 dark:bg-primary-500/10 dark:text-primary-300'
+                    )}
+                  >
+                    <span className="truncate">{option.label}</span>
+                    {option.hint && (
+                      <span className="shrink-0 font-mono text-xs text-gray-400">
+                        {option.hint}
+                      </span>
+                    )}
+                  </button>
+                )
+              })
+            )}
+          </div>,
+          document.body
+        )}
     </div>
   )
 }

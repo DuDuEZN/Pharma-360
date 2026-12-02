@@ -400,7 +400,7 @@ function ProductsPage() {
                     <TableHead>Code racine</TableHead>
                     <TableHead>Nom</TableHead>
                     <TableHead>Catégorie</TableHead>
-                    <TableHead>Prix</TableHead>
+                    <TableHead>Description</TableHead>
                     <TableHead>Stock</TableHead>
                     <TableHead>Statut</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
@@ -451,8 +451,17 @@ function ProductsPage() {
                             {product.category_name || 'Sans catégorie'}
                           </Badge>
                         </TableCell>
-                        <TableCell>
-                          {formatCurrency(product.price || 0)}
+                        <TableCell className="max-w-[260px]">
+                          {product.description ? (
+                            <span
+                              className="block truncate text-sm text-gray-600 dark:text-gray-300"
+                              title={product.description}
+                            >
+                              {product.description}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-gray-400">—</span>
+                          )}
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2">
@@ -621,6 +630,8 @@ function ProductsPage() {
                     <TableHead>Péremption</TableHead>
                     <TableHead>Quantité</TableHead>
                     <TableHead>Vrac</TableHead>
+                    <TableHead>Prix vente</TableHead>
+                    <TableHead>Prix coût</TableHead>
                     <TableHead>Emplacement</TableHead>
                     <TableHead>Statut</TableHead>
                     <TableHead className="text-right">Action</TableHead>
@@ -635,6 +646,12 @@ function ProductsPage() {
                         <TableCell>{batch.expiry_date ? formatDate(batch.expiry_date) : '—'}</TableCell>
                         <TableCell>{batch.quantity || 0}</TableCell>
                         <TableCell>{batch.bulk_quantity || 0}</TableCell>
+                        <TableCell className="font-medium">
+                          {formatCurrency(batch.selling_price || 0)}
+                        </TableCell>
+                        <TableCell className="text-gray-600 dark:text-gray-300">
+                          {formatCurrency(batch.cost_price || 0)}
+                        </TableCell>
                         <TableCell>{batch.location || '—'}</TableCell>
                         <TableCell>
                           {batch.is_expired ? (

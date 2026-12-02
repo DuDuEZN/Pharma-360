@@ -28,6 +28,7 @@ export const insuranceApi = {
   listInvoices(params) { return api.get(`${BASE}/invoices`, { params }) },
   generateInvoice(payload) { return api.post(`${BASE}/invoices/generate`, payload) },
   getInvoice(id) { return api.get(`${BASE}/invoices/${id}`) },
+  updateInvoice(id, payload) { return api.put(`${BASE}/invoices/${id}`, payload) },
   updateInvoiceStatus(id, status) { return api.put(`${BASE}/invoices/${id}/status`, { status }) },
   listPayments(params) { return api.get(`${BASE}/payments`, { params }) },
   recordPayment(payload) { return api.post(`${BASE}/payments`, payload) },

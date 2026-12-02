@@ -85,6 +85,7 @@ class SupplierInvoiceService:
             "status": invoice.status,
             "account_code": invoice.account_code,
             "notes": invoice.notes,
+            "attachment_url": invoice.attachment_url,
             "is_overdue": is_overdue,
             "days_overdue": days_overdue,
             "transaction_id": invoice.recognition_transaction_id,
@@ -251,6 +252,7 @@ class SupplierInvoiceService:
             status=SUPPLIER_INVOICE_STATUS_OPEN,
             account_code=payload.account_code or DEFAULT_EXPENSE_ACCOUNT,
             notes=payload.notes,
+            attachment_url=getattr(payload, "attachment_url", None),
             recognition_transaction_id=transaction.id,
         )
         db.add(invoice)
@@ -597,6 +599,8 @@ class SupplierInvoiceService:
             invoice.account_code = payload.account_code or None
         if payload.notes is not None:
             invoice.notes = payload.notes
+        if getattr(payload, "attachment_url", None) is not None:
+            invoice.attachment_url = payload.attachment_url or None
         invoice.updated_at = datetime.now(timezone.utc)
         await log_activity(
             db,
